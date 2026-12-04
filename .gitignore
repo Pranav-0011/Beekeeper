@@ -1,0 +1,29 @@
+# Environment & Secret Files (NEVER commit private keys)
+.env
+.env.local
+.env.*.local
+*.env
+
+# Python / Backend
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+.venv/
+venv/
+backend/storage/uploads/*
+!backend/storage/uploads/.gitkeep
+
+# Node / Frontend / Hardhat
+node_modules/
+frontend/dist/
+blockchain/artifacts/
+blockchain/cache/
+blockchain/deployedAddress.json
+blockchain/deployedContract.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
