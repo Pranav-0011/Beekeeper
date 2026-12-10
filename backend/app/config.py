@@ -72,6 +72,17 @@ class Settings:
     # Optional Google OAuth
     GOOGLE_CLIENT_ID: str = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
 
+    # Firebase Admin SDK, Firebase Auth & Realtime Database
+    FIREBASE_PROJECT_ID: str = (os.getenv("FIREBASE_PROJECT_ID") or "").strip()
+    FIREBASE_CREDENTIALS_PATH: str = (os.getenv("FIREBASE_CREDENTIALS_PATH") or "").strip()
+    FIREBASE_CREDENTIALS_JSON: str = (os.getenv("FIREBASE_CREDENTIALS_JSON") or "").strip()
+    FIREBASE_DATABASE_URL: str = (os.getenv("FIREBASE_DATABASE_URL") or "").strip()
+    FIREBASE_WEB_API_KEY: str = (os.getenv("FIREBASE_WEB_API_KEY") or "").strip()
+    FIREBASE_AUTH_DOMAIN: str = (os.getenv("FIREBASE_AUTH_DOMAIN") or "").strip()
+    FIREBASE_STORAGE_BUCKET: str = (os.getenv("FIREBASE_STORAGE_BUCKET") or "").strip()
+    FIREBASE_APP_ID: str = (os.getenv("FIREBASE_APP_ID") or "").strip()
+    FIREBASE_MESSAGING_SENDER_ID: str = (os.getenv("FIREBASE_MESSAGING_SENDER_ID") or "").strip()
+
     # Blockchain settings (Ethereum Sepolia Testnet via ethers.js)
     SEPOLIA_RPC_URL: str = (os.getenv("SEPOLIA_RPC_URL") or os.getenv("WEB3_RPC_URL") or "").strip()
     WEB3_RPC_URL: str = (os.getenv("WEB3_RPC_URL") or os.getenv("SEPOLIA_RPC_URL") or "").strip()

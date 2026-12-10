@@ -34,6 +34,7 @@ def ensure_schema_columns():
             ("oauth_subject_id", "ALTER TABLE users ADD COLUMN oauth_subject_id VARCHAR(255)"),
             ("wallet_address", "ALTER TABLE users ADD COLUMN wallet_address VARCHAR(100)"),
             ("bio", "ALTER TABLE users ADD COLUMN bio TEXT"),
+            ("firebase_uid", "ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128)"),
         ]
         for col_name, ddl in migrations:
             if col_name not in cols:

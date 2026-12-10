@@ -30,7 +30,7 @@ interface AuthPageProps {
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, initialMode = 'login' }) => {
-  const { login, register } = useAuth();
+  const { login, register, loginWithGoogle } = useAuth();
 
   const [isRegister, setIsRegister] = useState<boolean>(initialMode === 'register');
 
@@ -195,12 +195,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, initialMode = 'l
 
     setForgotLoading(true);
     try {
-      const res = await authApi.forgotPassword(forgotEmail.trim());
+      const res: any = await authApi.forgotPassword(forgotEmail.trim());
       setForgotSuccess(res.message);
       if (res.demo_verification_code) {
         setIssuedDevCode(res.demo_verification_code);
       }
-      setForgotStep('reset');
+      setForgotStep(res.firebase_email_sent ? 'done' : 'reset');
     } catch (err: any) {
       setForgotError(err.message || 'Failed to send reset code.');
     } finally {
@@ -551,12 +551,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, initialMode = 'l
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    setError(
-                      oauthEnabled
-                        ? 'Google OAuth requires origin whitelisting.'
-                        : 'Google Sign-In is not configured on this server.'
-                    );
+                  onClick={async () => {
+                    setError(null);
+                    setIsLoading(true);
+                    try {
+                      const u = await loginWithGoogle(accountType);
+                      setSuccessMsg(`Welcome, ${u.full_name}.`);
+                      setTimeout(() => onNavigate(getRoleRedirectView(u.role)), 400);
+                    } catch (err: any) {
+                      setError(err?.message || 'Google Sign-In failed.');
+                    } finally {
+                      setIsLoading(false);
+                    }
                   }}
                   className="hc-btn-secondary py-2 text-[11px]"
                 >

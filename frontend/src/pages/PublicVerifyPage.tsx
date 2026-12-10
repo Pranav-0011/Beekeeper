@@ -155,15 +155,14 @@ export const PublicVerifyPage: React.FC<PublicVerifyPageProps> = ({ batchId, onN
             <span>QR Certificate</span>
           </button>
 
-          <a
-            href={reportApi.getPdfUrl(batch.batch_id)}
-            target="_blank"
-            rel="noreferrer"
-            className="px-4 py-1.5 rounded-xl bg-forest-900 text-cream-100 text-xs font-semibold hover:bg-forest-800 shadow-sm flex items-center space-x-1.5 transition-colors"
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-4 py-1.5 rounded-xl bg-forest-900 text-cream-100 text-xs font-semibold hover:bg-forest-800 shadow-sm flex items-center space-x-1.5 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-honey-400" />
-            <span>PDF Certificate</span>
-          </a>
+            <span>Print / Save PDF</span>
+          </button>
         </div>
       </div>
 

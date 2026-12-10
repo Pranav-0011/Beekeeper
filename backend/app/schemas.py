@@ -29,6 +29,17 @@ class GoogleAuthRequest(BaseModel):
     id_token: str
     role: str = "customer"
 
+
+class FirebaseAuthLoginRequest(BaseModel):
+    id_token: str
+    role: str = "customer"
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    village_city: Optional[str] = None
+    state: Optional[str] = None
+    farm_name: Optional[str] = None
+    organization: Optional[str] = None
+
 class UserRegister(BaseModel):
     email: str
     password: str
@@ -62,6 +73,10 @@ class UserAvatarUpload(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    firebase_uid: Optional[str] = None
+    firebase_id_token: Optional[str] = None
+    firebase_custom_token: Optional[str] = None
+    auth_provider: Optional[str] = "firebase"
     user: dict
 
 class UserOut(BaseModel):

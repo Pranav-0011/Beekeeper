@@ -47,6 +47,41 @@ def create_access_token(data: dict, expires_delta: datetime.timedelta = None) ->
     encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encoded_jwt
 
+def _resolve_user_from_token(token: str, db: Session) -> User | None:
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        email: str = payload.get("sub")
+        if email:
+            user = db.query(User).filter(User.email == email).first()
+            if user:
+                return user
+    except jwt.PyJWTError:
+        pass
+
+    # Fallback: accept native Firebase ID tokens issued by Firebase Auth
+    try:
+        from app.firebase_service import firebase_service
+
+        if firebase_service.is_configured():
+            decoded = firebase_service.verify_id_token(token)
+            uid = decoded.get("uid") or decoded.get("sub")
+            fb_email = (decoded.get("email") or "").strip().lower()
+            if uid:
+                user = db.query(User).filter(User.firebase_uid == uid).first()
+                if user:
+                    return user
+            if fb_email:
+                user = db.query(User).filter(User.email == fb_email).first()
+                if user:
+                    if uid and not user.firebase_uid:
+                        user.firebase_uid = uid
+                        db.commit()
+                    return user
+    except Exception:
+        pass
+    return None
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
@@ -57,26 +92,12 @@ def get_current_user(
             detail="Authentication token required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    token = credentials.credentials
-    try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Could not validate credentials",
-            )
-    except jwt.PyJWTError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-        )
-    
-    user = db.query(User).filter(User.email == email).first()
+    user = _resolve_user_from_token(credentials.credentials, db)
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found",
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     if not user.is_active:
         raise HTTPException(
@@ -91,17 +112,10 @@ def get_optional_current_user(
 ) -> User | None:
     if not credentials:
         return None
-    try:
-        payload = jwt.decode(credentials.credentials, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        email: str = payload.get("sub")
-        if not email:
-            return None
-        user = db.query(User).filter(User.email == email).first()
-        if not user or not user.is_active:
-            return None
-        return user
-    except jwt.PyJWTError:
+    user = _resolve_user_from_token(credentials.credentials, db)
+    if not user or not user.is_active:
         return None
+    return user
 
 
 def require_roles(allowed_roles: list[str]):

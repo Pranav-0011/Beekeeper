@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, QrCode, Copy, Check, ExternalLink, Printer, Smartphone } from 'lucide-react';
-import { batchApi } from '../api/client';
+import { QRCodeCanvas } from 'qrcode.react';
 
 interface QRModalProps {
   batchId: string;
@@ -15,7 +15,6 @@ export const QRModal: React.FC<QRModalProps> = ({ batchId, onClose, onNavigateTo
 
   const cleanOrigin = (targetOrigin || window.location.origin).trim().replace(/\/+$/, '');
   const verifyUrl = `${cleanOrigin}/verify/${batchId}`;
-  const dynamicQrImageSrc = batchApi.getQrCodeUrl(batchId, cleanOrigin);
   const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
   const handleCopy = () => {
@@ -61,10 +60,12 @@ export const QRModal: React.FC<QRModalProps> = ({ batchId, onClose, onNavigateTo
 
           {/* Live Dynamic QR Image Frame */}
           <div className="p-4 bg-white rounded-2xl border-2 border-dashed border-honey-400 shadow-soft mb-4">
-            <img
-              src={dynamicQrImageSrc}
-              alt={`QR code for ${batchId}`}
-              className="w-48 h-48 object-contain rounded-lg"
+            <QRCodeCanvas
+              value={verifyUrl}
+              size={192}
+              fgColor="#163B2B"
+              bgColor="#FFFFFF"
+              level="H"
             />
           </div>
 

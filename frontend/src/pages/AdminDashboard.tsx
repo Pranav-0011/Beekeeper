@@ -203,15 +203,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
         </div>
 
         <div className="flex items-center space-x-3">
-          <a
-            href={reportApi.getExcelUrl()}
-            target="_blank"
-            rel="noreferrer"
-            className="hc-btn-primary"
+          <button
+            type="button"
+            onClick={() => reportApi.downloadComplianceReport('honey_production', 'excel')}
+            className="hc-btn-primary cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4 text-[#E2AB46]" />
-            <span>Export Excel</span>
-          </a>
+            <span>Export CSV</span>
+          </button>
         </div>
       </div>
 

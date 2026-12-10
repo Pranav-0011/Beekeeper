@@ -109,24 +109,22 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <a
-            href={csvExportUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="hc-btn-secondary"
+          <button
+            type="button"
+            onClick={() => reportApi.downloadComplianceReport('blockchain_transactions', 'excel')}
+            className="hc-btn-secondary cursor-pointer"
           >
             <Download className="w-4 h-4 text-[#B67B17]" />
             <span>Export CSV</span>
-          </a>
-          <a
-            href={reportApi.getExcelUrl()}
-            target="_blank"
-            rel="noreferrer"
-            className="hc-btn-primary"
+          </button>
+          <button
+            type="button"
+            onClick={() => reportApi.downloadComplianceReport('honey_production', 'excel')}
+            className="hc-btn-primary cursor-pointer"
           >
             <FileSpreadsheet className="w-4 h-4 text-[#E2AB46]" />
             <span>Export Excel</span>
-          </a>
+          </button>
         </div>
       </div>
 
@@ -345,15 +343,14 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ onNavigate }) => {
                   </td>
                   <td className="px-4 py-3.5 text-sage-600 truncate max-w-[150px]">{b.record_hash}</td>
                   <td className="px-4 py-3.5 text-right font-sans">
-                    <a
-                      href={reportApi.getPdfUrl(b.batch_id)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center space-x-1 px-3.5 py-1.5 rounded-xl shadow-xs bg-forest-900 text-cream-100 text-[11px] font-bold hover:bg-forest-800 transition-colors"
+                    <button
+                      type="button"
+                      onClick={() => reportApi.downloadComplianceReport(`batch_${b.batch_id}`, 'pdf')}
+                      className="inline-flex items-center space-x-1 px-3.5 py-1.5 rounded-xl shadow-xs bg-forest-900 text-cream-100 text-[11px] font-bold hover:bg-forest-800 transition-colors cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5 text-honey-400" />
-                      <span>PDF Certificate</span>
-                    </a>
+                      <span>Export Record</span>
+                    </button>
                   </td>
                 </tr>
               ))}

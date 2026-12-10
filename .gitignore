@@ -3,6 +3,9 @@
 .env.local
 .env.*.local
 *.env
+*firebase-adminsdk*.json
+firebase*.json
+serviceAccountKey*.json
 
 # Python / Backend
 __pycache__/

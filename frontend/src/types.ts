@@ -12,6 +12,9 @@ export type BatchStage =
 export interface User {
   id: number;
   account_id?: string;
+  firebase_uid?: string | null;
+  auth_provider?: string | null;
+  realtime_db_synced?: boolean;
   email: string;
   full_name: string;
   role: UserRole;

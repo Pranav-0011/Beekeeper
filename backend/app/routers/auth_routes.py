@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.config import IS_VERCEL, settings
 from app.database import get_db
+from app.firebase_service import firebase_service, sanitize_rtdb_key
 from app.storage import store_public_file
 from app.models import User, BeekeeperProfile, HoneyBatch, UserRole, AuditLog, Notification
 from app.schemas import (
@@ -26,6 +27,7 @@ from app.schemas import (
     VerifyEmailRequest,
     ResendVerificationRequest,
     GoogleAuthRequest,
+    FirebaseAuthLoginRequest,
 )
 from app.auth import (
     hash_password,
@@ -87,6 +89,9 @@ def _serialize_user(user: User, db: Session | None = None) -> dict:
     data = {
         "id": user.id,
         "account_id": f"HC-{user.id:04d}",
+        "firebase_uid": user.firebase_uid,
+        "auth_provider": "firebase" if user.firebase_uid else (user.oauth_provider or "local"),
+        "realtime_db_synced": firebase_service.is_configured(),
         "email": user.email,
         "full_name": user.full_name,
         "role": user.role,
@@ -190,7 +195,32 @@ def register(user_in: UserRegister, db: Session = Depends(get_db)):
     requires_admin_approval = role in BUSINESS_APPROVAL_ROLES
     verify_code = str(secrets.randbelow(900000) + 100000)
 
+    firebase_uid = None
+    firebase_created = False
+    if firebase_service.is_configured():
+        existing_fb = firebase_service.get_user_by_email(email_clean)
+        if existing_fb is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="An account with this email address already exists in Firebase Authentication.",
+            )
+        try:
+            fb_created = firebase_service.create_user(
+                email=email_clean,
+                password=user_in.password,
+                full_name=full_name_clean,
+                role=role,
+            )
+            firebase_uid = fb_created["uid"]
+            firebase_created = True
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Firebase registration failed: {exc}",
+            )
+
     new_user = User(
+        firebase_uid=firebase_uid,
         email=email_clean,
         hashed_password=hash_password(user_in.password),
         full_name=full_name_clean,
@@ -199,6 +229,8 @@ def register(user_in: UserRegister, db: Session = Depends(get_db)):
         village_city=village_clean,
         state=state_clean,
         organization=user_in.organization.strip() if user_in.organization else None,
+        oauth_provider="firebase" if firebase_uid else None,
+        oauth_subject_id=firebase_uid,
         is_active=True,
         is_approved=not requires_admin_approval,
         is_verified=False,
@@ -210,6 +242,12 @@ def register(user_in: UserRegister, db: Session = Depends(get_db)):
         db.commit()
     except IntegrityError:
         db.rollback()
+        if firebase_created and firebase_uid:
+            try:
+                from firebase_admin import auth as fb_auth_mod
+                fb_auth_mod.delete_user(firebase_uid, app=firebase_service._app)
+            except Exception:
+                pass
         if db.query(User.id).filter(func.lower(User.email) == email_clean).first():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -217,6 +255,12 @@ def register(user_in: UserRegister, db: Session = Depends(get_db)):
             )
         raise
     db.refresh(new_user)
+
+    if firebase_uid:
+        firebase_service.set_user_claims(
+            firebase_uid,
+            {"role": new_user.role, "user_id": new_user.id, "account_id": f"HC-{new_user.id:04d}"},
+        )
 
     if role == UserRole.BEEKEEPER:
         profile = BeekeeperProfile(
@@ -255,16 +299,33 @@ def register(user_in: UserRegister, db: Session = Depends(get_db)):
         action="USER_REGISTERED",
         entity_type="User",
         entity_id=str(new_user.id),
-        details=f"New user registered with role '{new_user.role}' from {location_str or 'N/A'} (approved={new_user.is_approved})",
+        details=f"New user registered via Firebase Auth with role '{new_user.role}' (uid={firebase_uid or 'local'})",
     )
     db.add(audit)
     db.commit()
 
-    token = create_access_token(data={"sub": new_user.email, "role": new_user.role, "id": new_user.id})
+    firebase_id_token = None
+    firebase_custom_token = None
+    if firebase_uid:
+        try:
+            fb_signin = firebase_service.sign_in_with_password(email_clean, user_in.password)
+            firebase_id_token = fb_signin.get("id_token")
+        except Exception:
+            pass
+        firebase_custom_token = firebase_service.create_custom_token(
+            firebase_uid,
+            {"role": new_user.role, "user_id": new_user.id},
+        )
+
+    token = create_access_token(data={"sub": new_user.email, "role": new_user.role, "id": new_user.id, "firebase_uid": firebase_uid})
     resp = {
         "access_token": token,
         "token_type": "bearer",
-        "user": _serialize_user(new_user),
+        "firebase_uid": firebase_uid,
+        "firebase_id_token": firebase_id_token,
+        "firebase_custom_token": firebase_custom_token,
+        "auth_provider": "firebase" if firebase_uid else "local",
+        "user": _serialize_user(new_user, db=db),
         "verification_required": True,
         "email_delivery_mode": email_dispatch["sent_via"],
     }
@@ -283,22 +344,127 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
         )
 
     user = db.query(User).filter(func.lower(User.email) == email_clean).first()
-    if not user or not verify_password(credentials.password, user.hashed_password):
+    firebase_uid = user.firebase_uid if user else None
+    firebase_id_token = None
+    firebase_custom_token = None
+
+    if firebase_service.is_configured():
+        try:
+            fb_signin = firebase_service.sign_in_with_password(email_clean, credentials.password)
+            firebase_uid = fb_signin["uid"]
+            firebase_id_token = fb_signin.get("id_token")
+        except ValueError as fb_err:
+            err_code = str(fb_err).upper()
+            if "USER_DISABLED" in err_code:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Account is currently disabled in Firebase Authentication.",
+                )
+            if "TOO_MANY_ATTEMPTS" in err_code:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many failed login attempts. Please wait a moment and try again.",
+                )
+
+            # Check if this is an older local account not yet created in Firebase Auth
+            fb_existing = firebase_service.get_user_by_email(email_clean)
+            if fb_existing is None and user and verify_password(credentials.password, user.hashed_password):
+                fb_created = firebase_service.create_user(
+                    email=email_clean,
+                    password=credentials.password,
+                    full_name=user.full_name,
+                    role=user.role,
+                    user_id=user.id,
+                )
+                firebase_uid = fb_created["uid"]
+                user.firebase_uid = firebase_uid
+                db.commit()
+                try:
+                    fb_signin2 = firebase_service.sign_in_with_password(email_clean, credentials.password)
+                    firebase_id_token = fb_signin2.get("id_token")
+                except Exception:
+                    pass
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Incorrect email or password.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+
+        # If Firebase user existed in Firebase Console / RTDB without a local SQLite row, hydrate from RTDB
+        if user is None and firebase_uid:
+            rtdb_profile = firebase_service.rtdb_get(f"users/{firebase_uid}") or {}
+            fb_record = firebase_service.get_user_by_email(email_clean)
+            role = (rtdb_profile.get("role") or UserRole.CUSTOMER).strip().lower()
+            if role == UserRole.ADMIN:
+                role = UserRole.CUSTOMER
+            user = User(
+                firebase_uid=firebase_uid,
+                email=email_clean,
+                hashed_password=hash_password(credentials.password),
+                full_name=rtdb_profile.get("full_name") or (fb_record.display_name if fb_record else None) or email_clean.split("@")[0],
+                role=role,
+                phone=rtdb_profile.get("phone"),
+                village_city=rtdb_profile.get("village_city"),
+                state=rtdb_profile.get("state"),
+                organization=rtdb_profile.get("organization"),
+                avatar_url=rtdb_profile.get("avatar_url"),
+                wallet_address=rtdb_profile.get("wallet_address"),
+                bio=rtdb_profile.get("bio"),
+                oauth_provider="firebase",
+                oauth_subject_id=firebase_uid,
+                is_active=bool(rtdb_profile.get("is_active", True)),
+                is_approved=bool(rtdb_profile.get("is_approved", role not in BUSINESS_APPROVAL_ROLES)),
+                is_verified=bool(fb_record.email_verified) if fb_record else True,
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+    else:
+        if not user or not verify_password(credentials.password, user.hashed_password):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Incorrect email or password.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is currently suspended. Contact an administrator.",
         )
 
-    # Upgrade legacy SHA-256 hashes transparently to Argon2 upon login
+    changed = False
+    if firebase_uid and user.firebase_uid != firebase_uid:
+        user.firebase_uid = firebase_uid
+        changed = True
     if needs_rehash(user.hashed_password):
         user.hashed_password = hash_password(credentials.password)
+        changed = True
+    if changed:
         db.commit()
+        db.refresh(user)
+
+    if firebase_uid:
+        firebase_service.set_user_claims(
+            firebase_uid,
+            {"role": user.role, "user_id": user.id, "account_id": f"HC-{user.id:04d}"},
+        )
+        firebase_custom_token = firebase_service.create_custom_token(
+            firebase_uid,
+            {"role": user.role, "user_id": user.id},
+        )
+        try:
+            firebase_service.sync_user_record(user)
+        except Exception:
+            pass
 
     audit = AuditLog(
         user_id=user.id,
@@ -307,16 +473,20 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
         action="USER_LOGIN",
         entity_type="User",
         entity_id=str(user.id),
-        details=f"User signed in with role '{user.role}'",
+        details=f"User signed in via {'Firebase Auth' if firebase_uid else 'local auth'} with role '{user.role}'",
     )
     db.add(audit)
     db.commit()
 
-    token = create_access_token(data={"sub": user.email, "role": user.role, "id": user.id})
+    token = create_access_token(data={"sub": user.email, "role": user.role, "id": user.id, "firebase_uid": firebase_uid})
     return {
         "access_token": token,
         "token_type": "bearer",
-        "user": _serialize_user(user),
+        "firebase_uid": firebase_uid,
+        "firebase_id_token": firebase_id_token,
+        "firebase_custom_token": firebase_custom_token,
+        "auth_provider": "firebase" if firebase_uid else "local",
+        "user": _serialize_user(user, db=db),
     }
 
 
@@ -393,6 +563,15 @@ def update_profile(
 
     db.commit()
     db.refresh(current_user)
+    if current_user.firebase_uid and firebase_service.is_configured():
+        try:
+            firebase_service.update_user_profile(
+                current_user.firebase_uid,
+                display_name=current_user.full_name,
+                photo_url=current_user.avatar_url,
+            )
+        except Exception:
+            pass
     return _serialize_user(current_user, db=db)
 
 
@@ -443,6 +622,14 @@ async def upload_profile_avatar(
     )
     db.commit()
     db.refresh(current_user)
+    if current_user.firebase_uid and firebase_service.is_configured():
+        try:
+            firebase_service.update_user_profile(
+                current_user.firebase_uid,
+                photo_url=current_user.avatar_url,
+            )
+        except Exception:
+            pass
     return _serialize_user(current_user, db=db)
 
 
@@ -486,6 +673,8 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
         "HiveTrace Password Reset Code",
         f"Your HiveTrace password reset verification code is: {reset_code}\nValid for 15 minutes.",
     )
+    if user.firebase_uid and firebase_service.is_configured():
+        firebase_service.send_password_reset_email(user.email)
     res = {
         "success": True,
         "message": f"A 6-digit verification code has been issued for {user.email} (valid for 15 minutes).",
@@ -541,6 +730,18 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
     user.reset_code_hash = None
     user.reset_code_expires_at = None
 
+    if firebase_service.is_configured():
+        try:
+            if user.firebase_uid:
+                firebase_service.update_user_profile(user.firebase_uid, password=req.new_password)
+            else:
+                fb_u = firebase_service.get_user_by_email(user.email)
+                if fb_u:
+                    user.firebase_uid = fb_u.uid
+                    firebase_service.update_user_profile(fb_u.uid, password=req.new_password)
+        except Exception:
+            pass
+
     audit = AuditLog(
         user_id=user.id,
         user_name=user.full_name,
@@ -580,6 +781,11 @@ def verify_email(req: VerifyEmailRequest, db: Session = Depends(get_db)):
     user.verified_at = datetime.datetime.utcnow()
     user.email_verification_token_hash = None
     user.email_verification_expires_at = None
+    if user.firebase_uid and firebase_service.is_configured():
+        try:
+            firebase_service.update_user_profile(user.firebase_uid, email_verified=True)
+        except Exception:
+            pass
     db.add(AuditLog(
         user_id=user.id,
         user_name=user.full_name,
@@ -694,3 +900,158 @@ def google_oauth_login(req: GoogleAuthRequest, db: Session = Depends(get_db)):
 
     token = create_access_token(data={"sub": user.email, "role": user.role, "id": user.id})
     return {"access_token": token, "token_type": "bearer", "user": _serialize_user(user)}
+
+
+@router.get("/firebase-config")
+def get_firebase_client_config():
+    """Returns safe public Firebase Web SDK config and live initialization status."""
+    status_info = firebase_service.get_status(verify_live=False)
+    return {
+        "enabled": status_info["configured"],
+        "auth_enabled": status_info["auth_enabled"],
+        "projectId": settings.FIREBASE_PROJECT_ID or os.getenv("FIREBASE_PROJECT_ID") or None,
+        "authDomain": settings.FIREBASE_AUTH_DOMAIN or os.getenv("FIREBASE_AUTH_DOMAIN") or None,
+        "databaseURL": status_info["database_url"],
+        "storageBucket": settings.FIREBASE_STORAGE_BUCKET or os.getenv("FIREBASE_STORAGE_BUCKET") or None,
+        "messagingSenderId": settings.FIREBASE_MESSAGING_SENDER_ID or os.getenv("FIREBASE_MESSAGING_SENDER_ID") or None,
+        "appId": settings.FIREBASE_APP_ID or os.getenv("FIREBASE_APP_ID") or None,
+        "apiKey": settings.FIREBASE_WEB_API_KEY or os.getenv("FIREBASE_WEB_API_KEY") or None,
+    }
+
+
+@router.get("/firebase-status")
+def get_firebase_status():
+    """Reports real Firebase Auth & Realtime Database connectivity."""
+    return firebase_service.get_status(verify_live=True)
+
+
+@router.post("/firebase-login", response_model=TokenResponse)
+def firebase_token_login(req: FirebaseAuthLoginRequest, db: Session = Depends(get_db)):
+    """
+    Exchanges a verified Firebase Authentication ID token (from Firebase Client SDK email/password or Google popup)
+    for a synchronized HiveTrace user session persisted in Firebase Realtime Database.
+    """
+    if not firebase_service.is_configured():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Firebase Authentication is not configured on the backend.",
+        )
+
+    try:
+        decoded = firebase_service.verify_id_token(req.id_token)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid Firebase ID token: {exc}",
+        )
+
+    uid = decoded.get("uid") or decoded.get("sub")
+    email_clean = (decoded.get("email") or "").strip().lower()
+    if not uid or not email_clean:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Firebase ID token did not include a valid uid and email.",
+        )
+
+    user = db.query(User).filter((User.firebase_uid == uid) | (func.lower(User.email) == email_clean)).first()
+    if not user:
+        requested_role = (req.role or UserRole.CUSTOMER).strip().lower()
+        allowed_public_roles = {
+            UserRole.CUSTOMER,
+            UserRole.GUEST,
+            UserRole.BEEKEEPER,
+            UserRole.PROCESSOR,
+            UserRole.DISTRIBUTOR,
+        }
+        role = requested_role if requested_role in allowed_public_roles else UserRole.CUSTOMER
+        requires_approval = role in BUSINESS_APPROVAL_ROLES
+        full_name_clean = (req.full_name or decoded.get("name") or email_clean.split("@")[0]).strip()
+        village_clean = req.village_city.strip() if req.village_city else None
+        state_clean = req.state.strip() if req.state else None
+        location_str = ", ".join([p for p in [village_clean, state_clean] if p]) or None
+
+        user = User(
+            firebase_uid=uid,
+            email=email_clean,
+            hashed_password=hash_password(secrets.token_urlsafe(32)),
+            full_name=full_name_clean,
+            role=role,
+            phone=req.phone.strip() if req.phone else None,
+            village_city=village_clean,
+            state=state_clean,
+            organization=req.organization.strip() if req.organization else None,
+            avatar_url=decoded.get("picture"),
+            is_active=True,
+            is_approved=not requires_approval,
+            is_verified=bool(decoded.get("email_verified", True)),
+            verified_at=datetime.datetime.utcnow() if decoded.get("email_verified", True) else None,
+            oauth_provider="firebase",
+            oauth_subject_id=uid,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        if role == UserRole.BEEKEEPER:
+            db.add(BeekeeperProfile(
+                user_id=user.id,
+                farm_name=(req.farm_name.strip() if req.farm_name else None) or f"{full_name_clean}'s Apiary",
+                address=location_str,
+                bio="Independent sustainable apiculturist.",
+                license_number=f"APIC-{user.id:04d}",
+                certification_status="Pending Organic Audit",
+            ))
+            db.commit()
+            db.refresh(user)
+    else:
+        if not user.is_active:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is suspended.")
+        changed = False
+        if not user.firebase_uid:
+            user.firebase_uid = uid
+            changed = True
+        if decoded.get("picture") and not user.avatar_url:
+            user.avatar_url = decoded.get("picture")
+            changed = True
+        if decoded.get("email_verified") and not user.is_verified:
+            user.is_verified = True
+            user.verified_at = datetime.datetime.utcnow()
+            changed = True
+        if changed:
+            db.commit()
+            db.refresh(user)
+
+    firebase_service.set_user_claims(
+        uid,
+        {"role": user.role, "user_id": user.id, "account_id": f"HC-{user.id:04d}"},
+    )
+    firebase_custom_token = firebase_service.create_custom_token(uid, {"role": user.role, "user_id": user.id})
+    db.add(AuditLog(
+        user_id=user.id,
+        user_name=user.full_name,
+        user_role=user.role,
+        action="USER_LOGIN_FIREBASE",
+        entity_type="User",
+        entity_id=str(user.id),
+        details=f"User signed in via Firebase Auth token (uid={uid})",
+    ))
+    db.commit()
+
+    token = create_access_token(data={"sub": user.email, "role": user.role, "id": user.id, "firebase_uid": uid})
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "firebase_uid": uid,
+        "firebase_id_token": req.id_token,
+        "firebase_custom_token": firebase_custom_token,
+        "auth_provider": "firebase",
+        "user": _serialize_user(user, db=db),
+    }
+
+
+@router.post("/rtdb-sync")
+def sync_realtime_database(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Synchronizes all operational entities to Firebase Realtime Database."""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator role required.")
+    return firebase_service.sync_all_from_db(db, force=True)

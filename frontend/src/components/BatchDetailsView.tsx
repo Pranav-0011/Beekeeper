@@ -226,15 +226,14 @@ export const BatchDetailsView: React.FC<BatchDetailsViewProps> = ({
             </button>
           ) : (
             <>
-              <a
-                href={reportApi.getPdfUrl(batch.batch_id)}
-                target="_blank"
-                rel="noreferrer"
-                className="px-4 py-2.5 rounded-xl border border-sage-300 text-forest-900 font-semibold text-xs hover:bg-cream-100 inline-flex items-center space-x-1.5"
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2.5 rounded-xl border border-sage-300 text-forest-900 font-semibold text-xs hover:bg-cream-100 inline-flex items-center space-x-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>PDF Report</span>
-              </a>
+                <span>Print Report</span>
+              </button>
               {onOpenPublicVerify && (
                 <button
                   onClick={() => onOpenPublicVerify(batch.batch_id)}
