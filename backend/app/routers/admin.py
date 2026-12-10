@@ -289,7 +289,7 @@ def approve_honey_batch(
         event_title="Batch Verified & Approved by Oversight Authority",
         actor_name=current_user.full_name,
         actor_role="Administrator",
-        location="Honey Chain Central Oversight",
+        location="HiveTrace Central Oversight",
         metadata_hash=batch.record_hash
     )
 
@@ -300,7 +300,7 @@ def approve_honey_batch(
         description="Comprehensive review of laboratory testing completed. Certified compliant with European Honey Directive and Food Safety Standards.",
         actor_name=current_user.full_name,
         actor_role="Administrator",
-        location="Honey Chain Governance Portal",
+        location="HiveTrace Governance Portal",
         document_hash=batch.record_hash,
         blockchain_tx_hash=tx.get("transaction_hash"),
         block_number=tx.get("block_number")

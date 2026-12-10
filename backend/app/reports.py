@@ -10,7 +10,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 def generate_batch_pdf_report(batch_data: dict) -> bytes:
     """
-    Generates a luxury branded Honey Chain PDF Certificate of Authenticity and Traceability.
+    Generates a branded HiveTrace PDF Certificate of Authenticity and Traceability.
     """
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -24,7 +24,7 @@ def generate_batch_pdf_report(batch_data: dict) -> bytes:
 
     styles = getSampleStyleSheet()
     
-    # Custom Honey Chain palette
+    # Custom HiveTrace palette
     c_forest = colors.HexColor("#163B2B")
     c_gold = colors.HexColor("#D9A441")
     c_charcoal = colors.HexColor("#202923")
@@ -189,7 +189,7 @@ def generate_batch_pdf_report(batch_data: dict) -> bytes:
 
     # Footer Notice
     story.append(Spacer(1, 16))
-    notice_text = "This document is cryptographically guaranteed by Honey Chain smart contract consensus. Scan the associated product QR code to verify real-time status."
+    notice_text = "This document is cryptographically guaranteed by HiveTrace smart contract consensus. Scan the associated product QR code to verify real-time status."
     story.append(Paragraph(notice_text, ParagraphStyle('Notice', parent=body_style, fontSize=7, textColor=colors.gray, alignment=1)))
 
     doc.build(story)
@@ -280,7 +280,7 @@ def generate_production_excel_report(batches: list, apiaries: list) -> bytes:
 
 
 def generate_tabular_pdf_report(title: str, subtitle: str, headers: list, rows: list) -> bytes:
-    """Reusable ReportLab PDF tabular report generator for all Honey Chain compliance reports."""
+    """Reusable ReportLab PDF tabular report generator for all HiveTrace compliance reports."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=letter, rightMargin=32, leftMargin=32, topMargin=36, bottomMargin=36)
     styles = getSampleStyleSheet()
@@ -323,7 +323,7 @@ def generate_tabular_pdf_report(title: str, subtitle: str, headers: list, rows: 
 
 
 def generate_tabular_excel_report(sheet_title: str, headers: list, rows: list) -> bytes:
-    """Reusable openpyxl Excel report generator for all Honey Chain compliance reports."""
+    """Reusable openpyxl Excel report generator for all HiveTrace compliance reports."""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = sheet_title[:31]

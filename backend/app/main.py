@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.config import settings
+from app.config import IS_VERCEL, settings
 from app.database import Base, engine, ensure_schema_columns
 from app.seed_data import seed_database
 from app.routers import (
@@ -23,7 +23,7 @@ Base.metadata.create_all(bind=engine)
 ensure_schema_columns()
 
 app = FastAPI(
-    title="Honey Chain - Decentralized Honey Traceability & Smart Beekeeping API",
+    title="HiveTrace - Decentralized Honey Traceability & Smart Beekeeping API",
     description="Enterprise apiculture, IoT hive monitoring, and blockchain-based provenance verification.",
     version="1.0.0",
     docs_url="/docs",
@@ -63,19 +63,20 @@ def on_startup():
     else:
         print(f"[Blockchain Startup Check] Ethereum Sepolia env validated for contract {os.getenv('CONTRACT_ADDRESS')}.")
 
-    # Automatically seed showcase dataset on initial launch when DB is empty
-    try:
-        seed_database()
-    except Exception as e:
-        print(f"Startup seed notice: {e}")
+    if not IS_VERCEL:
+        # Automatically seed showcase data for local development.
+        try:
+            seed_database()
+        except Exception as e:
+            print(f"Startup seed notice: {e}")
 
 @app.get("/")
 def root():
     from app.blockchain import blockchain_service
     cfg = blockchain_service.get_configuration_status()
     return {
-        "project": "Honey Chain",
-        "tagline": "Every Drop Has a Story.",
+        "project": "HiveTrace",
+        "tagline": "From hive to home.",
         "status": "Operational",
         "version": "1.0.0",
         "docs": "/docs",
@@ -88,7 +89,7 @@ def health():
     cfg = blockchain_service.get_configuration_status()
     return {
         "status": "healthy",
-        "system": "Honey Chain Apiculture & Blockchain Core",
+        "system": "HiveTrace Apiculture & Blockchain Core",
         "database": "Connected",
         "blockchain_configured": bool(cfg.get("configured")),
         "blockchain_ledger": cfg.get("network", "Ethereum Sepolia Testnet"),

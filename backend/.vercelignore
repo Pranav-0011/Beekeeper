@@ -1,0 +1,4 @@
+*.db
+storage/**
+test_*.py
+create_admin.py

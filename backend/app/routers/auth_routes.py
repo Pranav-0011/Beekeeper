@@ -9,9 +9,11 @@ import uuid
 from email.message import EmailMessage
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.config import settings
+from app.config import IS_VERCEL, settings
 from app.database import get_db
+from app.storage import store_public_file
 from app.models import User, BeekeeperProfile, HoneyBatch, UserRole, AuditLog, Notification
 from app.schemas import (
     UserLogin,
@@ -204,7 +206,16 @@ def register(user_in: UserRegister, db: Session = Depends(get_db)):
         email_verification_expires_at=datetime.datetime.utcnow() + datetime.timedelta(minutes=30),
     )
     db.add(new_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.query(User.id).filter(func.lower(User.email) == email_clean).first():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="An account with this email address already exists.",
+            )
+        raise
     db.refresh(new_user)
 
     if role == UserRole.BEEKEEPER:
@@ -233,8 +244,8 @@ def register(user_in: UserRegister, db: Session = Depends(get_db)):
 
     email_dispatch = _dispatch_email(
         email_clean,
-        "Verify your Honey Chain email address",
-        f"Welcome to Honey Chain, {full_name_clean}.\n\nYour 6-digit email verification code is: {verify_code}\nThis code expires in 30 minutes.",
+        "Verify your HiveTrace email address",
+        f"Welcome to HiveTrace, {full_name_clean}.\n\nYour 6-digit email verification code is: {verify_code}\nThis code expires in 30 minutes.",
     )
 
     audit = AuditLog(
@@ -386,7 +397,7 @@ def update_profile(
 
 
 @router.post("/me/avatar")
-def upload_profile_avatar(
+async def upload_profile_avatar(
     upload_in: UserAvatarUpload,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -408,8 +419,12 @@ def upload_profile_avatar(
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid encoded image file.")
 
-    if len(raw_bytes) == 0 or len(raw_bytes) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Image must be between 1 byte and 5 MB.")
+    max_bytes = (3 if IS_VERCEL else 5) * 1024 * 1024
+    if len(raw_bytes) == 0 or len(raw_bytes) > max_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Image must be between 1 byte and {max_bytes // (1024 * 1024)} MB.",
+        )
 
     # Basic image magic-byte check
     is_valid_img = (
@@ -420,14 +435,12 @@ def upload_profile_avatar(
     if not is_valid_img:
         raise HTTPException(status_code=400, detail="File header does not match a valid JPG, PNG, or WEBP image.")
 
-    avatars_dir = os.path.join(settings.STORAGE_DIR, "uploads", "avatars")
-    os.makedirs(avatars_dir, exist_ok=True)
     filename = f"avatar_{current_user.id}_{uuid.uuid4().hex[:8]}{ext}"
-    file_path = os.path.join(avatars_dir, filename)
-    with open(file_path, "wb") as fp:
-        fp.write(raw_bytes)
-
-    current_user.avatar_url = f"/storage/uploads/avatars/{filename}"
+    current_user.avatar_url = await store_public_file(
+        f"uploads/avatars/{filename}",
+        raw_bytes,
+        content_type=f"image/{'jpeg' if ext in {'.jpg', '.jpeg'} else ext[1:]}",
+    )
     db.commit()
     db.refresh(current_user)
     return _serialize_user(current_user, db=db)
@@ -449,7 +462,7 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="No Honey Chain account is registered with this email address.",
+            detail="No HiveTrace account is registered with this email address.",
         )
 
     reset_code = str(secrets.randbelow(900000) + 100000)
@@ -470,8 +483,8 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
 
     email_dispatch = _dispatch_email(
         user.email,
-        "Honey Chain Password Reset Code",
-        f"Your Honey Chain password reset verification code is: {reset_code}\nValid for 15 minutes.",
+        "HiveTrace Password Reset Code",
+        f"Your HiveTrace password reset verification code is: {reset_code}\nValid for 15 minutes.",
     )
     res = {
         "success": True,
@@ -493,7 +506,7 @@ def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="No Honey Chain account is registered with this email address.",
+            detail="No HiveTrace account is registered with this email address.",
         )
 
     if not user.reset_code_hash or not user.reset_code_expires_at:
@@ -594,8 +607,8 @@ def resend_verification(req: ResendVerificationRequest, db: Session = Depends(ge
 
     dispatch = _dispatch_email(
         email_clean,
-        "Honey Chain Email Verification Code",
-        f"Your 6-digit Honey Chain verification code is: {code} (valid 30 minutes).",
+        "HiveTrace Email Verification Code",
+        f"Your 6-digit HiveTrace verification code is: {code} (valid 30 minutes).",
     )
     out = {
         "success": True,

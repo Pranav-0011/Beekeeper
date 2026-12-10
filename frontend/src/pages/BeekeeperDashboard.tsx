@@ -11,7 +11,6 @@ import {
   Hexagon,
   MapPin,
   Plus,
-  Calendar,
   CheckCircle2,
   ShieldCheck,
   Edit3,
@@ -22,14 +21,30 @@ import {
   RefreshCw,
   X,
   Menu,
-  Sparkles,
   Clock,
+  CheckSquare,
+  BarChart3,
+  HeartPulse,
+  Wallet,
+  ClipboardCheck,
+  Syringe,
+  Circle,
 } from 'lucide-react';
-import { beekeepingApi, batchApi } from '../api/client';
+import { beekeepingApi, batchApi, getBackendResourceUrl } from '../api/client';
 import { Apiary, Beehive, HoneyBatch } from '../types';
 import { QRModal } from '../components/QRModal';
 import { HoneyBatchForm } from '../components/HoneyBatchForm';
 import { BatchDetailsView } from '../components/BatchDetailsView';
+import { ApiaryManagementView } from '../components/beekeeping/ApiaryManagementView';
+import { BeehiveManagementView } from '../components/beekeeping/BeehiveManagementView';
+import {
+  OfflineFieldSyncBar,
+  TreatmentsAndFeedingsPanel,
+  TasksAndCalendarPanel,
+  FinancesAndAnalyticsPanel,
+  readOfflineQueue,
+  enqueueOfflineItem,
+} from '../components/ApiManagerSuite';
 import { ProfilePage } from './ProfilePage';
 
 interface BeekeeperDashboardProps {
@@ -38,11 +53,15 @@ interface BeekeeperDashboardProps {
 
 type SidebarTab =
   | 'dashboard'
+  | 'apiaries'
+  | 'beehives'
+  | 'treatments'
   | 'add-batch'
   | 'edit-batch'
   | 'batch-details'
   | 'my-batches'
-  | 'harvest-history'
+  | 'tasks'
+  | 'analytics'
   | 'qr-codes'
   | 'profile';
 
@@ -51,12 +70,16 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
 
   const [activeTab, setActiveTab] = useState<SidebarTab>('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(false);
+  const [offlineQueueCount, setOfflineQueueCount] = useState(() => readOfflineQueue().length);
 
   // Database state scoped strictly to logged-in beekeeper
   const [apiaries, setApiaries] = useState<Apiary[]>([]);
   const [hives, setHives] = useState<Beehive[]>([]);
   const [batches, setBatches] = useState<HoneyBatch[]>([]);
   const [calendar, setCalendar] = useState<any[]>([]);
+  const [analyticsData, setAnalyticsData] = useState<any>(null);
+  const [nowClock, setNowClock] = useState<Date>(() => new Date());
   const [isLoading, setIsLoading] = useState(true);
 
   // Active batch for Details / Edit page
@@ -134,18 +157,20 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [ap, h, b, cal, partnerList] = await Promise.all([
+      const [ap, h, b, cal, partnerList, ana] = await Promise.all([
         beekeepingApi.getApiaries(),
         beekeepingApi.getHives(),
         batchApi.getMyBatches(),
         beekeepingApi.getSeasonalCalendar(),
         batchApi.getPartners().catch(() => ({ processors: [], distributors: [] })),
+        beekeepingApi.getAnalytics().catch(() => null),
       ]);
       setApiaries(ap);
       setHives(h);
       setBatches(b);
       setCalendar(cal);
       setPartners(partnerList);
+      setAnalyticsData(ana);
       if (ap.length > 0) {
         setNewHive((prev) => ({ ...prev, apiary_id: prev.apiary_id || ap[0].id }));
       }
@@ -161,16 +186,24 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
 
   useEffect(() => {
     loadData();
+    const timer = setInterval(() => setNowClock(new Date()), 30000);
+    return () => clearInterval(timer);
   }, []);
 
   // Live DB-derived statistics (Zero hardcoded numbers)
   const totalBatches = batches.length;
-  const totalQuantityKg = Number(
-    batches.reduce((sum, b) => sum + (Number(b.harvest_quantity_kg) || 0), 0).toFixed(1)
-  );
-  const verifiedBatchesCount = batches.filter((b) => b.is_approved_by_admin).length;
   const blockchainRegisteredCount = batches.filter((b) => b.is_blockchain_registered).length;
-  const pendingBlockchainCount = batches.filter((b) => !b.is_blockchain_registered).length;
+  const greetingText =
+    nowClock.getHours() < 12 ? 'Good morning' : nowClock.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  const formattedDateLabel = nowClock.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: '2-digit',
+  });
+  const formattedTimeLabel = nowClock.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
   const filteredBatches = batches.filter((b) => {
     const matchesSearch =
@@ -250,6 +283,18 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
 
   const handleCreateInspection = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!navigator.onLine || offlineMode) {
+      enqueueOfflineItem({
+        kind: 'inspection',
+        label: `Inspection: Hive #${newInspection.beehive_id}`,
+        payload: newInspection,
+      });
+      setOfflineQueueCount(readOfflineQueue().length);
+      setInspectionModalOpen(false);
+      showNotice('Inspection queued offline — will sync automatically when back online.');
+      return;
+    }
+
     setActionLoading(true);
     try {
       await beekeepingApi.recordInspection(newInspection);
@@ -279,9 +324,13 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
 
   const sidebarItems: { id: SidebarTab; label: string; icon: any; badge?: number }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'apiaries', label: 'Apiaries', icon: MapPin, badge: apiaries.length },
+    { id: 'beehives', label: 'Beehives', icon: Hexagon, badge: hives.length },
+    { id: 'treatments', label: 'Treatments & Feed', icon: Syringe },
+    { id: 'tasks', label: 'Tasks', icon: CheckSquare, badge: analyticsData?.kpis?.open_tasks ?? 0 },
     { id: 'add-batch', label: 'Add Honey Batch', icon: PlusCircle },
-    { id: 'my-batches', label: 'My Batches', icon: Package, badge: totalBatches },
-    { id: 'harvest-history', label: 'Harvest History', icon: History },
+    { id: 'my-batches', label: 'Honey Batches', icon: Package, badge: totalBatches },
+    { id: 'analytics', label: 'Finances & Analytics', icon: BarChart3 },
     { id: 'qr-codes', label: 'QR Codes', icon: QrCode, badge: blockchainRegisteredCount },
     { id: 'profile', label: 'Profile', icon: UserIcon },
   ];
@@ -318,7 +367,7 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
               <div className="flex items-center space-x-3">
                 <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#FDF9F0] border border-[#F3E2BA] text-[#B67B17] flex items-center justify-center font-serif font-bold text-base flex-shrink-0">
                   {user?.avatar_url ? (
-                    <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
+                    <img src={getBackendResourceUrl(user.avatar_url)} alt={user.full_name} className="w-full h-full object-cover" />
                   ) : (
                     user?.full_name?.charAt(0)?.toUpperCase() || 'B'
                   )}
@@ -387,6 +436,17 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
             MAIN CONTENT AREA
            ===================================================================== */}
         <div className="flex-1 min-w-0 space-y-6">
+          <OfflineFieldSyncBar
+            offlineMode={offlineMode}
+            onToggleOfflineMode={setOfflineMode}
+            queueCount={offlineQueueCount}
+            onSyncComplete={() => {
+              setOfflineQueueCount(readOfflineQueue().length);
+              loadData();
+            }}
+            onNotify={showNotice}
+          />
+
           {/* Global Feedback Banners */}
           {bannerSuccess && (
             <div className="p-4 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#18241E] text-xs flex items-center justify-between shadow-soft">
@@ -413,21 +473,22 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
           )}
 
           {/* -------------------------------------------------------------------
-              TAB 1: DASHBOARD OVERVIEW
+              TAB 1: DASHBOARD OVERVIEW (ApiManager-inspired 6-card + Last 5 Tasks)
              ------------------------------------------------------------------- */}
           {activeTab === 'dashboard' && (
-            <div className="space-y-8">
-              {/* Welcome Header + Add New Honey Batch CTA */}
-              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-sage-200 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-6">
+              {/* Greeting Banner + Live Date/Time */}
+              <div className="bg-white rounded-2xl p-6 border border-[#E5E3DC] shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <div className="inline-flex items-center space-x-1.5 text-[11px] font-bold uppercase tracking-wider text-honey-600">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Beekeeper Command Center</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#18241E]">
+                      {greetingText},
+                    </h1>
+                    <span className="px-3 py-0.5 rounded-lg border border-[#D19428] bg-[#FDF9F0] font-serif text-xl sm:text-2xl font-bold text-[#B67B17]">
+                      {user?.full_name?.split(' ')[0] || 'Beekeeper'}
+                    </span>
                   </div>
-                  <h1 className="font-serif text-2xl sm:text-3xl font-bold text-forest-900">
-                    Welcome back, {user?.full_name || 'Beekeeper'}
-                  </h1>
-                  <p className="text-xs text-sage-600">
+                  <p className="text-xs text-[#5E6661]">
                     {user?.beekeeper_profile?.farm_name || 'Your Apiary'}
                     {user?.village_city || user?.state
                       ? ` • ${[user?.village_city, user?.state].filter(Boolean).join(', ')}`
@@ -435,84 +496,190 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
                   </p>
                 </div>
 
-                <button
-                  onClick={() => setActiveTab('add-batch')}
-                  className="px-5 py-3 rounded-2xl bg-forest-900 text-cream-100 font-bold text-xs hover:bg-forest-800 transition-all shadow-md flex items-center justify-center space-x-2 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4 text-honey-400" />
-                  <span>Add New Honey Batch</span>
-                </button>
-              </div>
-
-              {/* Dynamic Database Metric Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-                <div className="bg-white rounded-3xl p-6 border border-sage-200 shadow-soft space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-sage-600">
-                      Total Registered Batches
+                <div className="flex flex-col sm:items-end gap-2">
+                  <div className="text-right">
+                    <div className="text-xs font-medium text-[#B67B17]">{formattedDateLabel}</div>
+                    <span className="inline-flex items-center space-x-1 mt-1 px-2.5 py-0.5 rounded-md bg-[#D19428] text-white font-mono text-[11px] font-semibold">
+                      <Clock className="w-3 h-3" />
+                      <span>{formattedTimeLabel}</span>
                     </span>
-                    <div className="w-9 h-9 rounded-xl bg-forest-900/10 text-forest-900 flex items-center justify-center">
-                      <Package className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="font-serif text-3xl font-bold text-forest-900">
-                    {isLoading ? '—' : totalBatches}
-                  </div>
-                  <div className="text-[11px] text-sage-600">
-                    {pendingBlockchainCount} pending blockchain &bull; {blockchainRegisteredCount} anchored
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-3xl p-6 border border-sage-200 shadow-soft space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-sage-600">
-                      Total Honey Harvested
-                    </span>
-                    <div className="w-9 h-9 rounded-xl bg-honey-100 text-honey-700 flex items-center justify-center">
-                      <Hexagon className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="font-serif text-3xl font-bold text-forest-900">
-                    {isLoading ? '—' : `${totalQuantityKg} kg`}
-                  </div>
-                  <div className="text-[11px] text-sage-600">
-                    Across {apiaries.length} {apiaries.length === 1 ? 'apiary' : 'apiaries'} &amp; {hives.length} {hives.length === 1 ? 'hive' : 'hives'}
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-3xl p-6 border border-sage-200 shadow-soft space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-sage-600">
-                      Verified Batches
-                    </span>
-                    <div className="w-9 h-9 rounded-xl bg-[#ECFDF5] text-[#23342B] flex items-center justify-center">
-                      <ShieldCheck className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="font-serif text-3xl font-bold text-forest-900">
-                    {isLoading ? '—' : verifiedBatchesCount}
-                  </div>
-                  <div className="text-[11px] text-sage-600">
-                    Admin-verified &amp; quality approved
                   </div>
                 </div>
               </div>
 
-              {/* Recent Registered Batches */}
-              <div className="bg-white rounded-3xl border border-sage-200 shadow-soft overflow-hidden">
-                <div className="px-6 py-5 border-b border-cream-200 flex items-center justify-between">
-                  <div>
-                    <h2 className="font-serif text-lg font-bold text-forest-900">Recent Honey Batches</h2>
-                    <p className="text-xs text-sage-600">Your latest saved and registered harvest batches</p>
-                  </div>
-                  {batches.length > 0 && (
-                    <button
-                      onClick={() => setActiveTab('my-batches')}
-                      className="text-xs font-bold text-honey-700 hover:underline cursor-pointer"
+              {/* 6-Card Overview Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  {
+                    label: 'Apiaries',
+                    val: isLoading ? '—' : String(apiaries.length),
+                    icon: MapPin,
+                    circleBg: 'bg-[#F59E0B]/15 text-[#B67B17]',
+                    topBorder: 'border-t-[#D19428]',
+                    tab: 'apiaries' as SidebarTab,
+                  },
+                  {
+                    label: 'Hives',
+                    val: isLoading ? '—' : String(hives.length),
+                    icon: Hexagon,
+                    circleBg: 'bg-[#78716C]/15 text-[#44403C]',
+                    topBorder: 'border-t-[#78716C]',
+                    tab: 'beehives' as SidebarTab,
+                  },
+                  {
+                    label: 'Inspections',
+                    val: isLoading ? '—' : String(analyticsData?.kpis?.inspections_count ?? 0),
+                    icon: ClipboardCheck,
+                    circleBg: 'bg-[#7E22CE]/15 text-[#7E22CE]',
+                    topBorder: 'border-t-[#7E22CE]',
+                    tab: 'beehives' as SidebarTab,
+                  },
+                  {
+                    label: 'Balance',
+                    val: isLoading
+                      ? '—'
+                      : `₹${Number(analyticsData?.kpis?.net_balance ?? 0).toLocaleString()}`,
+                    icon: Wallet,
+                    circleBg: 'bg-[#059669]/15 text-[#065F46]',
+                    topBorder: 'border-t-[#059669]',
+                    tab: 'analytics' as SidebarTab,
+                  },
+                  {
+                    label: 'Strength',
+                    val: isLoading
+                      ? '—'
+                      : `${analyticsData?.kpis?.average_strength_percent ?? 0}%`,
+                    icon: HeartPulse,
+                    circleBg: 'bg-[#0284C7]/15 text-[#0369A1]',
+                    topBorder: 'border-t-[#0284C7]',
+                    tab: 'beehives' as SidebarTab,
+                  },
+                  {
+                    label: 'Open Tasks',
+                    val: isLoading ? '—' : String(analyticsData?.kpis?.open_tasks ?? 0),
+                    icon: CheckSquare,
+                    circleBg: 'bg-[#E11D48]/15 text-[#BE123C]',
+                    topBorder: 'border-t-[#E11D48]',
+                    tab: 'tasks' as SidebarTab,
+                  },
+                ].map((card) => (
+                  <button
+                    key={card.label}
+                    type="button"
+                    onClick={() => setActiveTab(card.tab)}
+                    className={`bg-white rounded-xl border border-[#E5E3DC] border-t-4 ${card.topBorder} p-6 shadow-xs hover:shadow-soft transition-all text-center space-y-2 cursor-pointer`}
+                  >
+                    <div
+                      className={`w-11 h-11 rounded-full ${card.circleBg} flex items-center justify-center mx-auto`}
                     >
-                      View All ({batches.length}) &rarr;
+                      <card.icon className="w-5 h-5" />
+                    </div>
+                    <div className="font-serif text-3xl font-bold text-[#18241E]">{card.val}</div>
+                    <div className="text-xs font-medium text-[#5E6661]">{card.label}</div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Last 5 Tasks Table */}
+              <div className="bg-white rounded-2xl border border-[#E5E3DC] shadow-soft overflow-hidden">
+                <div className="px-6 py-4 border-b border-[#F3F1EC] flex items-center justify-between">
+                  <h2 className="font-serif text-base font-bold text-[#18241E] flex items-center space-x-2">
+                    <CheckSquare className="w-4 h-4 text-[#B67B17]" />
+                    <span>Last 5 Tasks</span>
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('tasks')}
+                    className="text-xs font-semibold text-[#B67B17] hover:underline cursor-pointer"
+                  >
+                    Manage All &rarr;
+                  </button>
+                </div>
+
+                {!(analyticsData?.recent_tasks?.length > 0) ? (
+                  <div className="p-6 text-center text-xs text-[#707872] space-y-2">
+                    <p>No tasks scheduled yet.</p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('tasks')}
+                      className="hc-btn-secondary py-1.5 px-4 text-xs"
+                    >
+                      + Create First Task
                     </button>
-                  )}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#FAF9F6] text-[#5E6661] text-[10px] uppercase font-bold border-b border-[#E5E3DC]">
+                        <tr>
+                          <th className="px-5 py-3">Title</th>
+                          <th className="px-5 py-3">Due Date</th>
+                          <th className="px-5 py-3">Apiary / Hive</th>
+                          <th className="px-5 py-3">Category</th>
+                          <th className="px-5 py-3 text-right">Completed</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F3F1EC]">
+                        {analyticsData.recent_tasks.map((t: any) => (
+                          <tr key={t.id} className="hover:bg-[#FAF9F6]">
+                            <td className="px-5 py-3 font-medium text-[#18241E]">{t.title}</td>
+                            <td className="px-5 py-3 font-mono text-[#5E6661]">{t.due_date}</td>
+                            <td className="px-5 py-3 text-[#5E6661]">
+                              {[t.apiary_name, t.hive_code].filter(Boolean).join(' • ') || 'General'}
+                            </td>
+                            <td className="px-5 py-3">
+                              <span className="px-2 py-0.5 rounded-full bg-[#FAF9F6] border border-[#E5E3DC] text-[10px] font-semibold">
+                                {t.category}
+                              </span>
+                            </td>
+                            <td className="px-5 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await beekeepingApi.toggleTask(t.id);
+                                  loadData();
+                                }}
+                                className="text-[#B67B17] hover:text-[#18241E] cursor-pointer"
+                                title="Toggle complete"
+                              >
+                                {t.is_completed ? (
+                                  <CheckCircle2 className="w-4 h-4 text-[#059669] inline" />
+                                ) : (
+                                  <Circle className="w-4 h-4 inline" />
+                                )}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Recent Registered Honey Batches */}
+              <div className="bg-white rounded-2xl border border-[#E5E3DC] shadow-soft overflow-hidden">
+                <div className="px-6 py-4 border-b border-[#F3F1EC] flex items-center justify-between">
+                  <div>
+                    <h2 className="font-serif text-base font-bold text-[#18241E]">Recent Honey Batches</h2>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    {batches.length > 0 && (
+                      <button
+                        onClick={() => setActiveTab('my-batches')}
+                        className="text-xs font-semibold text-[#B67B17] hover:underline cursor-pointer"
+                      >
+                        View All ({batches.length}) &rarr;
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setActiveTab('add-batch')}
+                      className="hc-btn-primary py-1.5 px-3 text-[11px]"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#E2AB46]" />
+                      <span>New Batch</span>
+                    </button>
+                  </div>
                 </div>
 
                 {isLoading ? (
@@ -836,210 +1003,71 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
           )}
 
           {/* -------------------------------------------------------------------
-              TAB 4: HARVEST HISTORY, APIARIES & HIVES
+              TAB 4A: APIARY MANAGEMENT (Phase 1)
              ------------------------------------------------------------------- */}
-          {activeTab === 'harvest-history' && (
-            <div className="space-y-8">
-              <div className="bg-white rounded-3xl border border-sage-200 shadow-soft p-6 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-cream-200">
-                  <div>
-                    <h2 className="font-serif text-xl font-bold text-forest-900">Harvest History Log</h2>
-                    <p className="text-xs text-sage-600">Chronological record of your apiary harvests</p>
-                  </div>
-                  <button
-                    onClick={() => setActiveTab('add-batch')}
-                    className="px-3.5 py-2 rounded-xl bg-honey-500 text-forest-900 font-bold text-xs hover:bg-honey-400"
-                  >
-                    + Add Honey Batch
-                  </button>
-                </div>
+          {activeTab === 'apiaries' && (
+            <ApiaryManagementView
+              apiaries={apiaries}
+              onRefresh={loadData}
+              onNotify={showNotice}
+              onError={showError}
+              onOpenHive={() => setActiveTab('beehives')}
+            />
+          )}
 
-                {batches.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-sage-600">No harvest records recorded yet.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {batches.map((b) => (
-                      <div
-                        key={b.id}
-                        className="p-4 rounded-2xl bg-cream-50 border border-sage-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="space-y-0.5">
-                          <div className="flex items-center space-x-2">
-                            <span className="font-mono font-bold text-xs text-forest-900">{b.batch_id}</span>
-                            <span className="text-xs font-bold text-charcoal-900">{b.product_name}</span>
-                          </div>
-                          <div className="text-[11px] text-sage-600">
-                            Harvested on <b>{b.harvest_date}</b> &bull; {b.harvest_location || b.apiary_name} &bull;{' '}
-                            <b>{b.harvest_quantity_kg} kg</b> ({b.honey_variety})
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => handleOpenDetails(b)}
-                          className="px-3 py-1.5 rounded-xl bg-white border border-sage-300 text-forest-900 text-xs font-semibold hover:bg-cream-100 self-start sm:self-center"
-                        >
-                          View Details
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+          {/* -------------------------------------------------------------------
+              TAB 4B: BEEHIVE MANAGEMENT (Phase 1)
+             ------------------------------------------------------------------- */}
+          {activeTab === 'beehives' && (
+            <BeehiveManagementView
+              apiaries={apiaries}
+              hives={hives}
+              onRefresh={loadData}
+              onNotify={showNotice}
+              onError={showError}
+              onLogInspection={(hiveId) => {
+                setNewInspection((prev) => ({ ...prev, beehive_id: hiveId }));
+                setInspectionModalOpen(true);
+              }}
+            />
+          )}
 
-              {/* Apiaries Management */}
-              <div className="bg-white rounded-3xl border border-sage-200 shadow-soft p-6 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-cream-200">
-                  <div>
-                    <h2 className="font-serif text-xl font-bold text-forest-900 flex items-center space-x-2">
-                      <MapPin className="w-5 h-5 text-honey-600" />
-                      <span>My Apiaries ({apiaries.length})</span>
-                    </h2>
-                  </div>
-                  <button
-                    onClick={() => setApiaryModalOpen(true)}
-                    className="px-3.5 py-2 rounded-xl bg-forest-900 text-cream-100 text-xs font-semibold hover:bg-forest-800"
-                  >
-                    + New Apiary
-                  </button>
-                </div>
+          {/* -------------------------------------------------------------------
+              TAB 4C: TREATMENTS & FEEDINGS
+             ------------------------------------------------------------------- */}
+          {activeTab === 'treatments' && (
+            <TreatmentsAndFeedingsPanel
+              hives={hives}
+              offlineMode={offlineMode}
+              onQueued={() => setOfflineQueueCount(readOfflineQueue().length)}
+              onNotify={showNotice}
+              onError={showError}
+            />
+          )}
 
-                {apiaries.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-sage-600 space-y-2">
-                    <p>No apiaries registered yet.</p>
-                    <button
-                      onClick={() => setApiaryModalOpen(true)}
-                      className="px-4 py-2 rounded-xl bg-forest-900 text-cream-100 font-semibold"
-                    >
-                      Register First Apiary
-                    </button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    {apiaries.map((ap) => (
-                      <div key={ap.id} className="p-5 rounded-2xl bg-cream-50 border border-sage-200 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-[11px] font-bold text-honey-700">{ap.apiary_code}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-white border border-sage-200 text-[10px] font-bold text-forest-900">
-                            {ap.hive_count} Hives
-                          </span>
-                        </div>
-                        <h3 className="font-serif font-bold text-base text-forest-900">{ap.name}</h3>
-                        <p className="text-xs text-charcoal-700">{ap.location_name}</p>
-                        <div className="text-[11px] font-mono text-sage-600">
-                          GPS: {ap.latitude}, {ap.longitude} &bull; {ap.bee_species}
-                        </div>
-                        <button
-                          onClick={() => {
-                            setNewHive((prev) => ({ ...prev, apiary_id: ap.id }));
-                            setHiveModalOpen(true);
-                          }}
-                          className="mt-2 w-full py-2 rounded-xl bg-white hover:bg-cream-200 text-forest-900 font-semibold text-xs border border-sage-200"
-                        >
-                          + Add Hive to {ap.name}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+          {/* -------------------------------------------------------------------
+              TAB 4B: TASKS & SEASONAL PLANNER
+             ------------------------------------------------------------------- */}
+          {activeTab === 'tasks' && (
+            <TasksAndCalendarPanel
+              apiaries={apiaries}
+              hives={hives}
+              calendar={calendar}
+              offlineMode={offlineMode}
+              onQueued={() => setOfflineQueueCount(readOfflineQueue().length)}
+              onNotify={showNotice}
+              onError={showError}
+            />
+          )}
 
-              {/* Hives & Inspections */}
-              <div className="bg-white rounded-3xl border border-sage-200 shadow-soft p-6 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-cream-200">
-                  <div>
-                    <h2 className="font-serif text-xl font-bold text-forest-900">Beehive Inventory &amp; Inspections</h2>
-                  </div>
-                  <div className="flex space-x-2">
-                    <button
-                      onClick={() => setHiveModalOpen(true)}
-                      disabled={apiaries.length === 0}
-                      className="px-3.5 py-2 rounded-xl border border-sage-300 text-forest-900 text-xs font-semibold hover:bg-cream-100 disabled:opacity-40"
-                    >
-                      + New Hive
-                    </button>
-                    <button
-                      onClick={() => setInspectionModalOpen(true)}
-                      disabled={hives.length === 0}
-                      className="px-3.5 py-2 rounded-xl bg-forest-900 text-cream-100 text-xs font-semibold hover:bg-forest-800 disabled:opacity-40"
-                    >
-                      + Log Inspection
-                    </button>
-                  </div>
-                </div>
-
-                {hives.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-sage-600">No beehives registered yet.</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-cream-100 text-sage-700 text-[10px] uppercase font-bold">
-                        <tr>
-                          <th className="px-4 py-3">Hive Code</th>
-                          <th className="px-4 py-3">Apiary</th>
-                          <th className="px-4 py-3">Queen Status</th>
-                          <th className="px-4 py-3">Health</th>
-                          <th className="px-4 py-3">Last Inspection</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-cream-100">
-                        {hives.map((h) => (
-                          <tr key={h.id} className="hover:bg-cream-50">
-                            <td className="px-4 py-3 font-mono font-bold text-forest-900">{h.hive_code}</td>
-                            <td className="px-4 py-3 text-sage-700">{h.apiary_name}</td>
-                            <td className="px-4 py-3">{h.queen_status}</td>
-                            <td className="px-4 py-3">
-                              <span className="px-2 py-0.5 rounded-full bg-[#ECFDF5] text-[#18241E] text-[10px] font-bold">
-                                {h.health_status}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-sage-600">{h.last_inspection_date || 'N/A'}</td>
-                            <td className="px-4 py-3 text-right space-x-2">
-                              <button
-                                onClick={() => handleViewHiveInspections(h)}
-                                className="text-forest-900 font-semibold hover:underline"
-                              >
-                                History ({h.inspections_count || 0})
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setNewInspection((prev) => ({ ...prev, beehive_id: h.id }));
-                                  setInspectionModalOpen(true);
-                                }}
-                                className="text-honey-700 font-bold hover:underline"
-                              >
-                                + Check
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              {/* Seasonal Calendar */}
-              <div className="bg-white rounded-3xl border border-sage-200 shadow-soft p-6 space-y-4">
-                <h2 className="font-serif text-lg font-bold text-forest-900 flex items-center space-x-2">
-                  <Calendar className="w-5 h-5 text-honey-600" />
-                  <span>Seasonal Apicultural Calendar</span>
-                </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {calendar.map((c, i) => (
-                    <div key={i} className="p-4 bg-cream-50 rounded-2xl border border-sage-200 space-y-2 text-xs">
-                      <span className="font-serif font-bold text-forest-900 block text-sm">{c.season}</span>
-                      <div className="text-[10px] font-bold text-honey-700 uppercase">{c.focus}</div>
-                      <p className="text-[11px] text-charcoal-700">
-                        Flora: <b>{c.nectar_sources}</b>
-                      </p>
-                      <div className="pt-2 border-t border-cream-200 text-[10px] text-sage-600">
-                        Harvest: <b>{c.harvest_window}</b>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+          {/* -------------------------------------------------------------------
+              TAB 4C: FINANCES & ANALYTICS
+             ------------------------------------------------------------------- */}
+          {activeTab === 'analytics' && (
+            <FinancesAndAnalyticsPanel
+              onNotify={showNotice}
+              onError={showError}
+            />
           )}
 
           {/* -------------------------------------------------------------------
@@ -1090,7 +1118,7 @@ export const BeekeeperDashboard: React.FC<BeekeeperDashboardProps> = ({ onNaviga
 
                         <div className="p-4 rounded-2xl bg-cream-50 border border-dashed border-honey-400 flex items-center justify-center">
                           {b.is_blockchain_registered && b.qr_code_url ? (
-                            <img src={b.qr_code_url} alt={b.batch_id} className="w-36 h-36 object-contain" />
+                            <img src={getBackendResourceUrl(b.qr_code_url)} alt={b.batch_id} className="w-36 h-36 object-contain" />
                           ) : (
                             <div className="w-36 h-36 flex flex-col items-center justify-center text-sage-500 text-[11px] space-y-1">
                               <Clock className="w-8 h-8 text-honey-600" />

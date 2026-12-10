@@ -65,7 +65,9 @@ pip install -r requirements.txt
 python -m alembic upgrade head
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
-API docs are available at `http://localhost:8000/docs`. Supports PostgreSQL (`DATABASE_URL="postgresql+psycopg2://..."`) and SQLite fallback (`sqlite:///./honeychain.db`).
+API docs are available at `http://localhost:8000/docs`. Supports PostgreSQL (`DATABASE_URL="postgresql+psycopg2://..."`) and SQLite (`sqlite:///./honeychain.db`). Relative SQLite paths are resolved from the repository root, regardless of the backend's launch directory, so the root `honeychain.db` is used consistently. Set an absolute SQLite path in `DATABASE_URL` to select a different database file.
+
+On Windows, you can start both services from the repository root with `.\run_all.ps1`; it waits for the backend health endpoint before starting the frontend and reuses healthy services. For manual startup, run `python run_backend.py` from the repository root, wait for `http://127.0.0.1:8000/api/health` to return `healthy`, then run `npm run dev` from `frontend`.
 
 ### 4. Run the Frontend
 ```powershell
@@ -87,7 +89,7 @@ Open `http://localhost:5173`. To scan QR codes from a smartphone on the same Wi-
    npm ci
    npm run build
    ```
-   Serve `frontend/dist/` via Nginx/Vercel/Netlify/Cloudflare, proxying `/api` and `/storage` requests to the FastAPI backend (`uvicorn app.main:app --host 0.0.0.0 --port 8000`).
+   Deploy `backend/` and `frontend/` as two Vercel projects (see [backend](backend/README.md) and [frontend](frontend/README.md) deployment instructions). Use PostgreSQL and a public Vercel Blob store for persistent production data and uploads.
 4. **HTTPS**: Ensure production traffic runs over HTTPS so QR verification links, bearer tokens, and clipboard copy APIs function cleanly across mobile browsers.
 
 ---

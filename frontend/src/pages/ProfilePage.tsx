@@ -8,95 +8,32 @@ import {
   Clock,
   AlertCircle,
   Wallet,
-  ExternalLink,
   Save,
-  LogOut,
   MapPin,
   Phone,
-  Mail,
   Building,
-  Award,
-  Layers,
   Loader2,
-  ArrowRight,
-  Hexagon,
 } from 'lucide-react';
+import { getBackendResourceUrl } from '../api/client';
+
+const MAX_AVATAR_BYTES =
+  (import.meta.env.VITE_SERVERLESS_UPLOAD_LIMITS === 'true' ? 3 : 5) * 1024 * 1024;
 
 interface ProfilePageProps {
   onNavigate: (view: string, param?: string) => void;
 }
 
-const ROLE_META: Record<
-  string,
-  { label: string; badgeClass: string; summary: string; capabilities: string[] }
-> = {
-  beekeeper: {
-    label: 'Beekeeper Account',
-    badgeClass: 'bg-[#FDF9F0] text-[#936110] border-[#F3E2BA]',
-    summary: 'Producer access for managing apiaries, beehives, harvest batches, and blockchain proof.',
-    capabilities: [
-      'Register apiaries, hives, and colony inspections',
-      'Create honey harvest batches & upload certificates',
-      'Anchor batch digests to Ethereum Sepolia',
-      'Assign processors/distributors & print QR seals',
-    ],
-  },
-  processor: {
-    label: 'Processor & Lab Account',
-    badgeClass: 'bg-[#EEF2FF] text-[#3730A3] border-[#C7D2FE]',
-    summary: 'Refinery and quality lab access for filtration metrics, lab certificates, and jar packaging.',
-    capabilities: [
-      'Accept harvested honey batches into processing',
-      'Record moisture, HMF, acidity, and diastase metrics',
-      'Upload ISO lab certificates for admin approval',
-      'Log bottling & tamper-evident jar packaging',
-    ],
-  },
-  distributor: {
-    label: 'Distributor Account',
-    badgeClass: 'bg-[#F0FDFA] text-[#115E59] border-[#99F6E4]',
-    summary: 'Cold-chain logistics access for warehouse intake, transit custody transfers, and retail delivery.',
-    capabilities: [
-      'Log warehouse intake and temperature checks',
-      'Record transit custody transfers with proof docs',
-      'Confirm final retail delivery status',
-    ],
-  },
-  admin: {
-    label: 'Administrator Account',
-    badgeClass: 'bg-[#18241E] text-white border-[#18241E]',
-    summary: 'Full platform governance, partner approval, certificate auditing, and ledger oversight.',
-    capabilities: [
-      'Approve or manage beekeeper, processor & distributor accounts',
-      'Review and verify uploaded laboratory quality reports',
-      'Audit all batches, QR seals, and Sepolia transactions',
-    ],
-  },
-  customer: {
-    label: 'Customer Account',
-    badgeClass: 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]',
-    summary: 'Consumer access for exploring pure single-origin honey and verifying jar authenticity.',
-    capabilities: [
-      'Browse verified public honey batches',
-      'Bookmark favourite honey harvests',
-      'Inspect SHA-256 & Ethereum Sepolia provenance proofs',
-      'Report suspicious packaging or counterfeit labels',
-    ],
-  },
-  guest: {
-    label: 'Customer / Guest Account',
-    badgeClass: 'bg-[#FAF9F6] text-[#5E6661] border-[#E5E3DC]',
-    summary: 'Standard consumer account for browsing the catalog and verifying bottle QR codes.',
-    capabilities: [
-      'Browse public honey harvests',
-      'Save favourite honey batches',
-      'Verify any batch ID or QR seal',
-    ],
-  },
+const ROLE_LABELS: Record<string, string> = {
+  admin: 'Administrator',
+  beekeeper: 'Beekeeper',
+  processor: 'Processor',
+  distributor: 'Distributor',
+  customer: 'Customer',
+  guest: 'Guest',
 };
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
-  const { user, updateProfile, uploadAvatar, logout, refreshUser } = useAuth();
+  const { user, updateProfile, uploadAvatar, refreshUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [form, setForm] = useState({
@@ -141,16 +78,22 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
     return null;
   }
 
-  const roleInfo = ROLE_META[user.role] || ROLE_META.customer;
-  const bcSummary = user.blockchain_summary;
+  const roleLabel = ROLE_LABELS[user.role] || 'Account';
   const walletTrimmed = form.wallet_address.trim();
   const validWallet = /^0x[a-fA-F0-9]{40}$/.test(walletTrimmed);
-  const memberSince = user.created_at ? new Date(user.created_at).toLocaleDateString() : 'Active';
 
   const handleAvatarSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setFeedback(null);
+    if (file.size > MAX_AVATAR_BYTES) {
+      setFeedback({
+        type: 'err',
+        text: `Profile photo must be ${Math.round(MAX_AVATAR_BYTES / 1024 / 1024)} MB or smaller.`,
+      });
+      e.target.value = '';
+      return;
+    }
     setUploadingAvatar(true);
 
     const reader = new FileReader();
@@ -210,22 +153,38 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
     ['beekeeper', 'processor', 'distributor', 'admin'].includes(user.role) ? user.role : 'customer';
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
-      {/* Header Banner with Avatar & Account Type */}
-      <div className="bg-white rounded-3xl border border-[#E5E3DC] shadow-soft p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-          {/* Avatar + Upload Button */}
-          <div className="relative w-24 h-24 flex-shrink-0">
-            <div className="w-24 h-24 rounded-2xl overflow-hidden bg-[#FDF9F0] border border-[#F3E2BA] flex items-center justify-center shadow-xs">
+    <main className="min-h-full bg-[#F7F8F5] px-4 py-8 sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#D99213]">Account</p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-[-0.035em] text-[#173E31] sm:text-3xl">
+              Profile settings
+            </h1>
+            <p className="mt-1 text-sm text-[#69756E]">Keep your contact and account details up to date.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate(dashboardRoute)}
+            className="hc-btn-secondary min-h-10 rounded-xl px-4 py-2.5 text-sm"
+          >
+            {dashboardRoute === 'customer' ? 'Browse honey' : 'Open dashboard'}
+          </button>
+        </div>
+
+        <section className="rounded-2xl border border-[#E4E9E4] bg-white p-5 shadow-[0_8px_24px_-20px_rgba(23,62,49,0.3)] sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <div className="relative h-16 w-16 flex-shrink-0">
+              <div className="h-16 w-16 overflow-hidden rounded-full border border-[#DDE9E0] bg-[#EAF4EF] flex items-center justify-center">
               {user.avatar_url ? (
                 <img
-                  src={user.avatar_url}
+                  src={getBackendResourceUrl(user.avatar_url)}
                   alt={user.full_name}
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <span className="font-serif text-3xl font-bold text-[#B67B17]">
-                  {user.full_name?.charAt(0)?.toUpperCase() || <UserIcon className="w-9 h-9" />}
+                <span className="text-2xl font-extrabold text-[#276046]">
+                  {user.full_name?.charAt(0)?.toUpperCase() || <UserIcon className="h-7 w-7" />}
                 </span>
               )}
             </div>
@@ -241,92 +200,50 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadingAvatar}
               title="Upload profile photo"
-              className="absolute -bottom-2 -right-2 w-8 h-8 rounded-xl bg-[#18241E] text-white border-2 border-white flex items-center justify-center shadow-sm hover:bg-[#23342B] cursor-pointer"
+              aria-label="Change profile photo"
+              className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#173E31] text-white shadow-sm hover:bg-[#20523F] cursor-pointer"
             >
               {uploadingAvatar ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Camera className="w-3.5 h-3.5 text-[#E2AB46]" />
+                <Camera className="h-3.5 w-3.5 text-[#F4BE45]" />
               )}
             </button>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`px-3 py-0.5 rounded-full text-[11px] font-semibold border ${roleInfo.badgeClass}`}>
-                {roleInfo.label}
-              </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-lg font-bold text-[#173E31]">{user.full_name}</h2>
+              <p className="mt-0.5 break-all text-sm text-[#68746D]">{user.email}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[#F1F5F1] px-2.5 py-1 text-[11px] font-bold text-[#395B47]">
+                  {roleLabel}
+                </span>
               {user.is_verified ? (
-                <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-[11px] font-semibold">
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>Email Verified</span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#21734B]">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>Email verified</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-[#FDF9F0] border border-[#F3E2BA] text-[#936110] text-[11px] font-semibold">
-                  <Clock className="w-3 h-3" />
-                  <span>Email Unverified</span>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#936110]">
+                  <Clock className="h-3.5 w-3.5" />
+                  <span>Email not verified</span>
                 </span>
               )}
               {['beekeeper', 'processor', 'distributor'].includes(user.role) && (
-                <span
-                  className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                    user.is_approved
-                      ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                      : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-                  }`}
-                >
-                  <ShieldCheck className="w-3 h-3" />
-                  <span>{user.is_approved ? 'Admin Approved' : 'Pending Admin Approval'}</span>
+                <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${user.is_approved ? 'text-[#21734B]' : 'text-[#936110]'}`}>
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>{user.is_approved ? 'Approved' : 'Approval pending'}</span>
                 </span>
               )}
             </div>
-
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#18241E]">
-              {user.full_name}
-            </h1>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5E6661]">
-              <span className="inline-flex items-center space-x-1">
-                <Mail className="w-3.5 h-3.5 text-[#707872]" />
-                <span>{user.email}</span>
-              </span>
-              <span className="font-mono text-[11px] bg-[#FAF9F6] border border-[#E5E3DC] px-2 py-0.5 rounded-md">
-                {user.account_id || `HC-${String(user.id).padStart(4, '0')}`}
-              </span>
-              <span>Joined {memberSince}</span>
-            </div>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => onNavigate(dashboardRoute)}
-            className="hc-btn-primary rounded-xl px-4 py-2.5"
-          >
-            <Layers className="w-4 h-4 text-[#E2AB46]" />
-            <span>
-              {['beekeeper', 'processor', 'distributor', 'admin'].includes(user.role)
-                ? 'Open Dashboard'
-                : 'Honey Catalog'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              logout();
-              onNavigate('landing');
-            }}
-            className="hc-btn-danger rounded-xl px-4 py-2.5"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </div>
+        </section>
 
       {feedback && (
         <div
+          role="status"
+          aria-live="polite"
           className={`p-3.5 rounded-2xl border text-xs flex items-center space-x-2 ${
             feedback.type === 'ok'
               ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
@@ -342,288 +259,169 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* LEFT COLUMN: Account Type + Blockchain Identity */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Account Type & Capabilities */}
-          <div className="bg-white rounded-2xl border border-[#E5E3DC] shadow-soft p-6 space-y-4">
-            <div className="flex items-center space-x-2">
-              <Award className="w-4 h-4 text-[#B67B17]" />
-              <h2 className="font-serif text-lg font-bold text-[#18241E]">Account Type &amp; Access</h2>
-            </div>
-            <p className="text-xs text-[#5E6661] leading-relaxed">{roleInfo.summary}</p>
-            <ul className="space-y-2 text-xs text-[#18241E]">
-              {roleInfo.capabilities.map((cap) => (
-                <li key={cap} className="flex items-start space-x-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669] flex-shrink-0 mt-0.5" />
-                  <span>{cap}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Blockchain Identity Card */}
-          <div className="bg-white rounded-2xl border border-[#E5E3DC] shadow-soft p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <Wallet className="w-4 h-4 text-[#B67B17]" />
-                <h2 className="font-serif text-lg font-bold text-[#18241E]">Blockchain Profile</h2>
-              </div>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
-                  bcSummary?.configured
-                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                    : 'bg-[#FDF9F0] border-[#F3E2BA] text-[#936110]'
-                }`}
-              >
-                {bcSummary?.configured ? 'Sepolia Connected' : 'Sepolia Not Configured'}
-              </span>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E3DC] flex items-center justify-between">
-                <span className="text-[#5E6661]">Network</span>
-                <span className="font-semibold text-[#18241E]">
-                  {bcSummary?.network || 'Ethereum Sepolia Testnet'}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E3DC] space-y-1">
-                <div className="text-[#5E6661]">Wallet Address</div>
-                {user.wallet_address ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold text-[#18241E] truncate">
-                      {user.wallet_address}
-                    </span>
-                    <a
-                      href={`https://sepolia.etherscan.io/address/${user.wallet_address}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center space-x-1 text-[#B67B17] hover:underline flex-shrink-0"
-                    >
-                      <span>Etherscan</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                ) : (
-                  <span className="text-[#707872]">No wallet linked yet — add one on the right.</span>
-                )}
-              </div>
-
-              {bcSummary?.contract_address && (
-                <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E3DC] space-y-1">
-                  <div className="text-[#5E6661]">Registry Contract</div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-[#18241E] truncate">
-                      {bcSummary.contract_address}
-                    </span>
-                    <a
-                      href={`https://sepolia.etherscan.io/address/${bcSummary.contract_address}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center space-x-1 text-[#B67B17] hover:underline flex-shrink-0"
-                    >
-                      <span>View</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E3DC] text-center">
-                  <div className="font-serif text-xl font-bold text-[#18241E]">
-                    {bcSummary?.batches_count ?? 0}
-                  </div>
-                  <div className="text-[11px] text-[#5E6661]">Associated Batches</div>
-                </div>
-                <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E3DC] text-center">
-                  <div className="font-serif text-xl font-bold text-[#059669]">
-                    {bcSummary?.onchain_batches_count ?? 0}
-                  </div>
-                  <div className="text-[11px] text-[#5E6661]">On-Chain Confirmed</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: Edit Profile Details */}
-        <div className="lg:col-span-7">
+      <section>
           <form
             onSubmit={handleSubmit}
-            className="bg-white rounded-2xl border border-[#E5E3DC] shadow-soft p-6 sm:p-7 space-y-5 text-xs"
+            className="rounded-2xl border border-[#E4E9E4] bg-white p-5 shadow-[0_8px_24px_-20px_rgba(23,62,49,0.3)] sm:p-7"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#F3F1EC]">
-              <h2 className="font-serif text-lg font-bold text-[#18241E]">Personal &amp; Account Details</h2>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="text-xs font-semibold text-[#B67B17] hover:underline cursor-pointer"
-              >
-                Change Photo
-              </button>
+            <div className="mb-6 border-b border-[#EDF0ED] pb-4">
+              <h2 className="text-base font-bold text-[#173E31]">Personal details</h2>
+              <p className="mt-1 text-sm text-[#758078]">Your email address is used for sign-in and cannot be changed here.</p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block font-semibold text-[#18241E] mb-1">Full Name</label>
+                <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">Full name</label>
                 <div className="relative">
-                  <UserIcon className="w-3.5 h-3.5 text-[#707872] absolute left-3 top-3" />
+                  <UserIcon className="absolute left-3 top-3 h-4 w-4 text-[#8A948D]" />
                   <input
                     type="text"
                     required
                     value={form.full_name}
                     onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#D5D2C8]"
+                    className="w-full rounded-xl border border-[#DCE3DD] bg-white py-2.5 pl-10 pr-3 text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-[#18241E] mb-1">Mobile Number</label>
+                <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">Phone number</label>
                 <div className="relative">
-                  <Phone className="w-3.5 h-3.5 text-[#707872] absolute left-3 top-3" />
+                  <Phone className="absolute left-3 top-3 h-4 w-4 text-[#8A948D]" />
                   <input
                     type="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     placeholder="+91 98765 43210"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#D5D2C8]"
+                    className="w-full rounded-xl border border-[#DCE3DD] bg-white py-2.5 pl-10 pr-3 text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block font-semibold text-[#18241E] mb-1">City</label>
+                <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">City</label>
                 <div className="relative">
-                  <MapPin className="w-3.5 h-3.5 text-[#707872] absolute left-3 top-3" />
+                  <MapPin className="absolute left-3 top-3 h-4 w-4 text-[#8A948D]" />
                   <input
                     type="text"
                     value={form.village_city}
                     onChange={(e) => setForm({ ...form, village_city: e.target.value })}
                     placeholder="e.g. Sirsi"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#D5D2C8]"
+                    className="w-full rounded-xl border border-[#DCE3DD] bg-white py-2.5 pl-10 pr-3 text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-[#18241E] mb-1">State</label>
+                <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">State</label>
                 <input
                   type="text"
                   value={form.state}
                   onChange={(e) => setForm({ ...form, state: e.target.value })}
                   placeholder="e.g. Karnataka"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#D5D2C8]"
+                  className="w-full rounded-xl border border-[#DCE3DD] bg-white px-3.5 py-2.5 text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block font-semibold text-[#18241E] mb-1">Organization / Company</label>
+            <div className="mt-4">
+              <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">Organization <span className="font-normal text-[#8A948D]">· optional</span></label>
               <div className="relative">
-                <Building className="w-3.5 h-3.5 text-[#707872] absolute left-3 top-3" />
+                <Building className="absolute left-3 top-3 h-4 w-4 text-[#8A948D]" />
                 <input
                   type="text"
                   value={form.organization}
                   onChange={(e) => setForm({ ...form, organization: e.target.value })}
                   placeholder="Optional farm, lab, or logistics organization"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#D5D2C8]"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-[#18241E] mb-1">
-                Ethereum Sepolia Wallet Address
-              </label>
-              <div className="relative">
-                <Wallet className="w-3.5 h-3.5 text-[#707872] absolute left-3 top-3" />
-                <input
-                  type="text"
-                  value={form.wallet_address}
-                  onChange={(e) => setForm({ ...form, wallet_address: e.target.value })}
-                  placeholder="0x71C... (optional Sepolia address)"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#D5D2C8] font-mono"
+                  className="w-full rounded-xl border border-[#DCE3DD] bg-white py-2.5 pl-10 pr-3 text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
                 />
               </div>
             </div>
 
             {user.role === 'beekeeper' && (
-              <div className="pt-2 border-t border-[#F3F1EC] space-y-4">
-                <div className="flex items-center space-x-2 text-[#18241E] font-bold">
-                  <Hexagon className="w-4 h-4 text-[#B67B17]" />
-                  <span>Apiary Profile</span>
+              <div className="mt-6 space-y-4 border-t border-[#EDF0ED] pt-5">
+                <div>
+                  <h3 className="text-sm font-bold text-[#173E31]">Beekeeper details</h3>
+                  <p className="mt-1 text-xs text-[#758078]">These details help identify your apiary profile.</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold text-[#18241E] mb-1">Farm / Apiary Name</label>
+                    <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">Farm / apiary name</label>
                     <input
                       type="text"
                       value={form.farm_name}
                       onChange={(e) => setForm({ ...form, farm_name: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#D5D2C8]"
+                      className="w-full rounded-xl border border-[#DCE3DD] bg-white px-3.5 py-2.5 text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-[#18241E] mb-1">Years Experience</label>
+                    <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">Years experience</label>
                     <input
                       type="number"
                       min={0}
                       value={form.experience_years}
                       onChange={(e) => setForm({ ...form, experience_years: Number(e.target.value) })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#D5D2C8]"
+                      className="w-full rounded-xl border border-[#DCE3DD] bg-white px-3.5 py-2.5 text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#18241E] mb-1">Apiculture License Number</label>
+                  <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">Apiculture license number</label>
                   <input
                     type="text"
                     value={form.license_number}
                     onChange={(e) => setForm({ ...form, license_number: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#D5D2C8] font-mono"
+                    className="w-full rounded-xl border border-[#DCE3DD] bg-white px-3.5 py-2.5 font-mono text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
                   />
                 </div>
               </div>
             )}
 
-            <div>
-              <label className="block font-semibold text-[#18241E] mb-1">Bio / Notes</label>
+            <div className="mt-4">
+              <label className="mb-1.5 block text-sm font-semibold text-[#34463B]">About you <span className="font-normal text-[#8A948D]">· optional</span></label>
               <textarea
                 rows={3}
                 value={form.bio}
                 onChange={(e) => setForm({ ...form, bio: e.target.value })}
                 placeholder="Tell customers about your beekeeping, testing, or sourcing practices..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#D5D2C8]"
+                className="w-full rounded-xl border border-[#DCE3DD] bg-white px-3.5 py-2.5 text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
               />
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="mt-6 border-t border-[#EDF0ED] pt-5">
+              <div className="mb-4 flex items-center gap-2">
+                <Wallet className="h-4 w-4 text-[#52715E]" />
+                <div>
+                  <h3 className="text-sm font-bold text-[#173E31]">Blockchain wallet</h3>
+                  <p className="mt-0.5 text-xs text-[#758078]">Optional · used to associate your account with on-chain batches.</p>
+                </div>
+              </div>
+              <input
+                type="text"
+                value={form.wallet_address}
+                onChange={(e) => setForm({ ...form, wallet_address: e.target.value })}
+                placeholder="0x…"
+                aria-label="Ethereum Sepolia wallet address"
+                className="w-full rounded-xl border border-[#DCE3DD] bg-white px-3.5 py-2.5 font-mono text-sm text-[#23372B] focus:border-[#72A486] focus:outline-none focus:ring-3 focus:ring-[#EAF4EF]"
+              />
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse gap-3 border-t border-[#EDF0ED] pt-5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-[#7A857E]">Your email and account role are managed securely.</p>
               <button
                 type="submit"
                 disabled={saving}
-                className="hc-btn-primary rounded-xl px-6 py-2.5"
+                className="hc-btn-primary rounded-xl px-5 py-2.5"
               >
-                <Save className="w-4 h-4 text-[#E2AB46]" />
+                <Save className="h-4 w-4 text-[#F4BE45]" />
                 <span>{saving ? 'Saving...' : 'Save Changes'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate(dashboardRoute)}
-                className="inline-flex items-center space-x-1 text-xs font-semibold text-[#B67B17] hover:underline cursor-pointer"
-              >
-                <span>Go to {dashboardRoute === 'customer' ? 'Catalog' : 'Dashboard'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </form>
-        </div>
+      </section>
       </div>
-    </div>
+    </main>
   );
 };

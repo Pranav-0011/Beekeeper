@@ -20,7 +20,7 @@ import {
   AlertTriangle,
   FileCheck
 } from 'lucide-react';
-import { batchApi, reportApi } from '../api/client';
+import { batchApi, getBackendResourceUrl, reportApi } from '../api/client';
 import { BlockchainProofModal } from '../components/BlockchainProofModal';
 import { QRModal } from '../components/QRModal';
 
@@ -135,7 +135,7 @@ export const PublicVerifyPage: React.FC<PublicVerifyPageProps> = ({ batchId, onN
           className="inline-flex items-center space-x-1.5 text-xs font-semibold text-sage-600 hover:text-forest-900 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Honey Chain</span>
+          <span>Back to HiveTrace</span>
         </button>
 
         <div className="flex items-center space-x-3">
@@ -236,7 +236,7 @@ export const PublicVerifyPage: React.FC<PublicVerifyPageProps> = ({ batchId, onN
           <div className="lg:col-span-5 space-y-4">
             <div className="rounded-2xl overflow-hidden aspect-square bg-cream-50 border border-sage-200 relative group shadow-soft">
               <img
-                src={batch.product_image_url || "https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=800&q=80"}
+                src={getBackendResourceUrl(batch.product_image_url || "https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=800&q=80")}
                 alt={batch.product_name}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
@@ -572,7 +572,7 @@ export const PublicVerifyPage: React.FC<PublicVerifyPageProps> = ({ batchId, onN
             </div>
             <div>
               <div className="font-bold text-forest-900">Dr. Eleanor Vance</div>
-              <div className="text-[10px]">Chief Inspector &bull; Honey Chain Apiculture Board</div>
+              <div className="text-[10px]">Chief Inspector &bull; HiveTrace Apiculture Board</div>
             </div>
           </div>
 

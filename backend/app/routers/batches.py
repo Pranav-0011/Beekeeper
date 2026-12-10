@@ -14,8 +14,9 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user, get_optional_current_user, require_roles
 from app.blockchain import blockchain_service
-from app.config import settings
+from app.config import IS_VERCEL, settings
 from app.database import get_db
+from app.storage import store_public_file
 from app.models import (
     Apiary,
     AuditLog,
@@ -46,8 +47,8 @@ router = APIRouter(prefix="/batches", tags=["Honey Batches & Traceability"])
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 DOC_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png"}
-MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
-MAX_DOC_BYTES = 10 * 1024 * 1024   # 10 MB
+MAX_IMAGE_BYTES = (3 if IS_VERCEL else 5) * 1024 * 1024
+MAX_DOC_BYTES = (3 if IS_VERCEL else 10) * 1024 * 1024
 
 
 def _resolve_verify_url(batch_id: str, base_url: Optional[str] = None) -> str:
@@ -59,6 +60,9 @@ def _resolve_verify_url(batch_id: str, base_url: Optional[str] = None) -> str:
 
 
 def create_qr_for_batch(batch_id: str, base_url: Optional[str] = None) -> str:
+    if IS_VERCEL:
+        return f"/api/batches/{batch_id}/qrcode"
+
     qr = qrcode.QRCode(
         version=1,
         error_correction=qrcode.constants.ERROR_CORRECT_H,
@@ -336,7 +340,7 @@ def get_my_batches(
 
 
 @router.post("/upload")
-def upload_batch_file(
+async def upload_batch_file(
     upload_in: BatchFileUpload,
     current_user: User = Depends(require_roles([UserRole.BEEKEEPER, UserRole.ADMIN])),
 ):
@@ -385,13 +389,15 @@ def upload_batch_file(
         )
 
     safe_name = f"{category}_{current_user.id}_{uuid.uuid4().hex[:12]}{ext}"
-    dest_path = os.path.join(settings.STORAGE_DIR, "uploads", safe_name)
-    with open(dest_path, "wb") as fp:
-        fp.write(raw_bytes)
+    file_url = await store_public_file(
+        f"uploads/{safe_name}",
+        raw_bytes,
+        content_type="application/pdf" if ext == ".pdf" else f"image/{'jpeg' if ext in {'.jpg', '.jpeg'} else ext[1:]}",
+    )
 
     return {
         "success": True,
-        "url": f"/storage/uploads/{safe_name}",
+        "url": file_url,
         "filename": upload_in.filename,
         "size_bytes": len(raw_bytes),
     }

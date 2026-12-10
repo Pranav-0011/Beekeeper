@@ -20,7 +20,7 @@ import {
   PlusCircle,
 } from 'lucide-react';
 import { HoneyBatch } from '../types';
-import { batchApi, reportApi } from '../api/client';
+import { batchApi, getBackendResourceUrl, reportApi } from '../api/client';
 
 interface BatchDetailsViewProps {
   batch: HoneyBatch;
@@ -567,10 +567,10 @@ export const BatchDetailsView: React.FC<BatchDetailsViewProps> = ({
             <div>
               <span className="text-[10px] uppercase font-bold text-sage-600 block mb-1.5">Product Photograph</span>
               <img
-                src={
+                src={getBackendResourceUrl(
                   batch.product_image_url ||
                   'https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=800&q=80'
-                }
+                )}
                 alt={batch.product_name}
                 className="w-48 h-36 object-cover rounded-2xl border border-sage-200 shadow-sm"
               />
@@ -583,9 +583,9 @@ export const BatchDetailsView: React.FC<BatchDetailsViewProps> = ({
               {batch.harvest_images && batch.harvest_images.length > 0 ? (
                 <div className="flex flex-wrap gap-2.5">
                   {batch.harvest_images.map((url, idx) => (
-                    <a key={idx} href={url} target="_blank" rel="noreferrer">
+                    <a key={idx} href={getBackendResourceUrl(url)} target="_blank" rel="noreferrer">
                       <img
-                        src={url}
+                        src={getBackendResourceUrl(url)}
                         alt={`Harvest ${idx + 1}`}
                         className="w-20 h-20 object-cover rounded-xl border border-sage-200 hover:scale-105 transition-transform"
                       />
@@ -603,7 +603,7 @@ export const BatchDetailsView: React.FC<BatchDetailsViewProps> = ({
               </span>
               {batch.lab_certificate_url ? (
                 <a
-                  href={batch.lab_certificate_url}
+                  href={getBackendResourceUrl(batch.lab_certificate_url)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-cream-100 border border-sage-300 text-forest-900 font-semibold hover:bg-cream-200"

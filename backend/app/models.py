@@ -79,9 +79,13 @@ class Apiary(Base):
     name = Column(String(255), nullable=False)
     beekeeper_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     location_name = Column(String(255), nullable=False) # e.g. "Wildflower Valley, Black Forest Reserve"
+    address = Column(String(300), nullable=True)
+    village_city = Column(String(150), nullable=True)
+    state = Column(String(150), nullable=True)
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     altitude_m = Column(Float, default=450.0)
+    apiary_type = Column(String(80), default="Stationary") # Stationary, Migratory, Rooftop, Forest Reserve
     flora_type = Column(String(255), default="Wild Acacia, Heather & Mountain Flora")
     bee_species = Column(String(255), default="Apis mellifera carnica (Carniolan)")
     hive_count = Column(Integer, default=0)
@@ -89,6 +93,7 @@ class Apiary(Base):
     photo_url = Column(String(500), nullable=True)
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
     beekeeper = relationship("User", back_populates="apiaries")
     hives = relationship("Beehive", back_populates="apiary", cascade="all, delete-orphan")
@@ -100,15 +105,21 @@ class Beehive(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     hive_code = Column(String(50), unique=True, index=True, nullable=False) # e.g. "HIVE-A1"
+    hive_name = Column(String(150), nullable=True)
     apiary_id = Column(Integer, ForeignKey("apiaries.id"), nullable=False)
     hive_type = Column(String(100), default="Langstroth 10-Frame") # Langstroth, Top-Bar, Warre, Flow Hive
+    installation_date = Column(String(50), nullable=True)
     queen_status = Column(String(100), default="Marked Yellow - Vigorous (Laying)")
     queen_age_months = Column(Integer, default=8)
     colony_strength = Column(String(50), default="Strong (9 frames)") # Strong, Moderate, Weak
     health_status = Column(String(50), default="Healthy - Zero Varroa") # Healthy, Under Observation, Treated
+    location = Column(String(200), nullable=True)
+    notes = Column(Text, nullable=True)
+    image_url = Column(String(500), nullable=True)
     last_inspection_date = Column(String(50), nullable=True)
     expected_harvest_date = Column(String(50), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
     apiary = relationship("Apiary", back_populates="hives")
     inspections = relationship("HiveInspection", back_populates="beehive", cascade="all, delete-orphan")
@@ -440,3 +451,59 @@ class DistributionRecord(Base):
 
     batch = relationship("HoneyBatch", back_populates="distribution_records")
     distributor = relationship("User", foreign_keys=[distributor_id])
+
+
+class HiveTreatment(Base):
+    __tablename__ = "hive_treatments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    beehive_id = Column(Integer, ForeignKey("beehives.id"), nullable=False, index=True)
+    beekeeper_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    record_type = Column(String(50), default="Treatment", nullable=False)  # Treatment | Feeding
+    product_name = Column(String(200), nullable=False)
+    dosage = Column(String(120), nullable=True)
+    applied_date = Column(String(50), nullable=False)
+    next_due_date = Column(String(50), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    beehive = relationship("Beehive")
+    beekeeper = relationship("User")
+
+
+class ApiaryTask(Base):
+    __tablename__ = "apiary_tasks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    beekeeper_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    apiary_id = Column(Integer, ForeignKey("apiaries.id"), nullable=True)
+    beehive_id = Column(Integer, ForeignKey("beehives.id"), nullable=True)
+    title = Column(String(255), nullable=False)
+    category = Column(String(80), default="Inspection", nullable=False)
+    due_date = Column(String(50), nullable=False)
+    priority = Column(String(30), default="Medium", nullable=False)  # Low | Medium | High
+    is_completed = Column(Boolean, default=False, nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    beekeeper = relationship("User")
+    apiary = relationship("Apiary")
+    beehive = relationship("Beehive")
+
+
+class ApiaryFinance(Base):
+    __tablename__ = "apiary_finances"
+
+    id = Column(Integer, primary_key=True, index=True)
+    beekeeper_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    apiary_id = Column(Integer, ForeignKey("apiaries.id"), nullable=True)
+    entry_type = Column(String(30), nullable=False)  # Income | Expense
+    category = Column(String(100), nullable=False)
+    description = Column(String(255), nullable=False)
+    amount = Column(Float, nullable=False)
+    entry_date = Column(String(50), nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+    beekeeper = relationship("User")
+    apiary = relationship("Apiary")

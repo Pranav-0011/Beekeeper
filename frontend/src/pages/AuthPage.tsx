@@ -3,7 +3,6 @@ import { useAuth } from '../context/AuthContext';
 import { UserRole } from '../types';
 import { authApi } from '../api/client';
 import {
-  Hexagon,
   Lock,
   Mail,
   User as UserIcon,
@@ -251,11 +250,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, initialMode = 'l
             onClick={() => onNavigate('landing')}
             className="flex items-center space-x-2.5 cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-lg bg-[#FDF9F0] border border-[#F3E2BA] flex items-center justify-center">
-              <Hexagon className="w-4 h-4 text-[#D19428] fill-[#D19428]/20" />
-            </div>
-            <span className="font-serif text-lg font-bold tracking-tight text-[#18241E]">
-              Honey <span className="text-[#B67B17] font-semibold">Chain</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#173E31]" aria-hidden="true">
+              <svg viewBox="0 0 32 32" className="h-6 w-6" fill="none">
+                <path d="M16 3.5 26.2 9v13L16 28.5 5.8 22V9L16 3.5Z" fill="#F4BE45" />
+                <path d="M16 8.3 21.7 11.6v6.8L16 21.7l-5.7-3.3v-6.8L16 8.3Z" fill="#173E31" />
+                <circle cx="16" cy="15" r="2.2" fill="#FFF7DC" />
+              </svg>
+            </span>
+            <span className="text-lg font-extrabold tracking-[-0.04em] text-[#173E31]">
+              Hive<span className="text-[#D99213]">Trace</span>
             </span>
           </button>
 
@@ -309,7 +312,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, initialMode = 'l
                 {isRegister ? 'Create Account' : 'Sign In'}
               </h1>
               <p className="text-xs text-[#5E6661] mt-1">
-                {isRegister ? 'Join Honey Chain as a producer or customer.' : 'Access your Honey Chain account.'}
+                {isRegister ? 'Join HiveTrace as a producer or customer.' : 'Access your HiveTrace account.'}
               </p>
             </div>
 
@@ -523,7 +526,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, initialMode = 'l
                     onChange={(e) => setAgreeTerms(e.target.checked)}
                     className="w-4 h-4 rounded border-[#D5D2C8]"
                   />
-                  <span>I accept the Honey Chain Terms of Service.</span>
+                  <span>I accept the HiveTrace Terms of Service.</span>
                 </label>
               )}
 
@@ -580,10 +583,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onNavigate, initialMode = 'l
               <div>
                 <button
                   type="button"
-                  onClick={() => onNavigate('customer')}
+                  onClick={() => onNavigate('landing')}
                   className="text-[#B67B17] font-medium hover:underline cursor-pointer"
                 >
-                  Continue as Guest
+                  Back to Home
                 </button>
               </div>
             </div>

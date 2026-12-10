@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Hexagon, X, Mail, MapPin, Phone } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 interface FooterProps {
   onNavigate: (view: string, param?: string) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
+  const { user } = useAuth();
   const [contactOpen, setContactOpen] = useState(false);
 
   return (
@@ -28,18 +30,31 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <button onClick={() => onNavigate('landing')} className="hover:text-[#18241E] cursor-pointer">
               Home
             </button>
-            <button onClick={() => onNavigate('customer')} className="hover:text-[#18241E] cursor-pointer">
-              Honey Catalog
-            </button>
-            <button onClick={() => onNavigate('verify-public', 'HNY-2026-0001')} className="hover:text-[#18241E] cursor-pointer">
+            <button onClick={() => onNavigate('landing', 'verify-section')} className="hover:text-[#18241E] cursor-pointer">
               Verify Batch
             </button>
-            <button onClick={() => onNavigate('iot')} className="hover:text-[#18241E] cursor-pointer">
-              Hive Monitor
-            </button>
-            <button onClick={() => onNavigate('reports')} className="hover:text-[#18241E] cursor-pointer">
-              Ledger
-            </button>
+            {user ? (
+              <>
+                <button onClick={() => onNavigate('customer')} className="hover:text-[#18241E] cursor-pointer">
+                  Honey Catalog
+                </button>
+                <button onClick={() => onNavigate('iot')} className="hover:text-[#18241E] cursor-pointer">
+                  Hive Monitor
+                </button>
+                <button onClick={() => onNavigate('reports')} className="hover:text-[#18241E] cursor-pointer">
+                  Ledger
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => onNavigate('landing', 'about')} className="hover:text-[#18241E] cursor-pointer">
+                  About
+                </button>
+                <button onClick={() => onNavigate('auth', 'login')} className="hover:text-[#18241E] cursor-pointer">
+                  Sign In
+                </button>
+              </>
+            )}
             <button onClick={() => setContactOpen(true)} className="hover:text-[#18241E] cursor-pointer">
               Contact
             </button>
@@ -67,7 +82,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <div className="space-y-2.5 text-xs">
               <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E3DC] flex items-center space-x-3">
                 <Mail className="w-4 h-4 text-[#B67B17]" />
-                <span>support@honeychain.io</span>
+                <span>support@hivetrace.io</span>
               </div>
               <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E5E3DC] flex items-center space-x-3">
                 <Phone className="w-4 h-4 text-[#B67B17]" />

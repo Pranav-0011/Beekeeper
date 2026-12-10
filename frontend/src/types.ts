@@ -186,30 +186,43 @@ export interface Apiary {
   beekeeper_name: string;
   farm_name: string;
   location_name: string;
+  address?: string;
+  village_city?: string;
+  state?: string;
   latitude: number;
   longitude: number;
   altitude_m: number;
+  apiary_type?: string;
   flora_type: string;
   bee_species: string;
   hive_count: number;
   established_date: string;
   photo_url?: string;
   notes?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface Beehive {
   id: number;
   hive_code: string;
+  hive_name?: string;
   apiary_id: number;
   apiary_name?: string;
   hive_type: string;
+  installation_date?: string;
   queen_status: string;
   queen_age_months: number;
   colony_strength: string;
   health_status: string;
+  location?: string;
+  notes?: string;
+  image_url?: string;
   last_inspection_date?: string;
   expected_harvest_date?: string;
   inspections_count?: number;
+  created_at?: string;
+  updated_at?: string;
   iot_device?: {
     serial: string;
     battery: number;

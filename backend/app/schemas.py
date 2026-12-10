@@ -88,23 +88,67 @@ class UserOut(BaseModel):
 class ApiaryCreate(BaseModel):
     name: str
     location_name: str
+    address: Optional[str] = None
+    village_city: Optional[str] = None
+    state: Optional[str] = None
     latitude: float
     longitude: float
     altitude_m: Optional[float] = 450.0
+    apiary_type: Optional[str] = "Stationary"
     flora_type: Optional[str] = "Wild Flora"
     bee_species: Optional[str] = "Apis mellifera carnica"
     established_date: Optional[str] = "2022-03-01"
     photo_url: Optional[str] = None
     notes: Optional[str] = None
 
+
+class ApiaryUpdate(BaseModel):
+    name: Optional[str] = None
+    location_name: Optional[str] = None
+    address: Optional[str] = None
+    village_city: Optional[str] = None
+    state: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    altitude_m: Optional[float] = None
+    apiary_type: Optional[str] = None
+    flora_type: Optional[str] = None
+    bee_species: Optional[str] = None
+    established_date: Optional[str] = None
+    photo_url: Optional[str] = None
+    notes: Optional[str] = None
+
+
 class BeehiveCreate(BaseModel):
-    hive_code: str
+    hive_code: Optional[str] = None
+    hive_name: Optional[str] = None
     apiary_id: int
     hive_type: str = "Langstroth 10-Frame"
+    installation_date: Optional[str] = None
     queen_status: str = "Marked - Vigorous"
     queen_age_months: int = 6
     colony_strength: str = "Strong"
     health_status: str = "Healthy"
+    location: Optional[str] = None
+    notes: Optional[str] = None
+    image_url: Optional[str] = None
+    last_inspection_date: Optional[str] = None
+    expected_harvest_date: Optional[str] = None
+
+
+class BeehiveUpdate(BaseModel):
+    hive_code: Optional[str] = None
+    hive_name: Optional[str] = None
+    apiary_id: Optional[int] = None
+    hive_type: Optional[str] = None
+    installation_date: Optional[str] = None
+    queen_status: Optional[str] = None
+    queen_age_months: Optional[int] = None
+    colony_strength: Optional[str] = None
+    health_status: Optional[str] = None
+    location: Optional[str] = None
+    notes: Optional[str] = None
+    image_url: Optional[str] = None
     last_inspection_date: Optional[str] = None
     expected_harvest_date: Optional[str] = None
 
@@ -279,3 +323,33 @@ class SuspiciousReportCreate(BaseModel):
     reporter_email: str
     reason: str
     details: str
+
+
+# --- ApiManager-Inspired Apiary Operations Schemas ---
+class HiveTreatmentCreate(BaseModel):
+    beehive_id: int
+    record_type: str = "Treatment"  # Treatment | Feeding
+    product_name: str
+    dosage: Optional[str] = None
+    applied_date: str
+    next_due_date: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class ApiaryTaskCreate(BaseModel):
+    apiary_id: Optional[int] = None
+    beehive_id: Optional[int] = None
+    title: str
+    category: str = "Inspection"
+    due_date: str
+    priority: str = "Medium"  # Low | Medium | High
+    notes: Optional[str] = None
+
+
+class ApiaryFinanceCreate(BaseModel):
+    apiary_id: Optional[int] = None
+    entry_type: str = "Expense"  # Income | Expense
+    category: str
+    description: str
+    amount: float
+    entry_date: str

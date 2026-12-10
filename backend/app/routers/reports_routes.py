@@ -203,7 +203,7 @@ def export_ledger_csv(
     return Response(
         content=output.getvalue().encode("utf-8-sig"),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=HoneyChain_Ledger_Report.csv"},
+        headers={"Content-Disposition": "attachment; filename=HiveTrace_Ledger_Report.csv"},
     )
 
 @router.get("/batch/{batch_id}/pdf")
@@ -267,7 +267,7 @@ def export_batch_pdf(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f"attachment; filename=HoneyChain_Certificate_{batch_id}.pdf"
+            "Content-Disposition":             f"attachment; filename=HiveTrace_Certificate_{batch_id}.pdf"
         }
     )
 
@@ -283,7 +283,7 @@ def export_production_excel(
         content=excel_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
-            "Content-Disposition": "attachment; filename=HoneyChain_Production_Report_2026.xlsx"
+            "Content-Disposition": "attachment; filename=HiveTrace_Production_Report_2026.xlsx"
         }
     )
 
@@ -491,11 +491,11 @@ def export_compliance_report(
         return Response(
             content=data,
             media_type="application/pdf",
-            headers={"Content-Disposition": f"attachment; filename=HoneyChain_{report_type}.pdf"},
+            headers={"Content-Disposition": f"attachment; filename=HiveTrace_{report_type}.pdf"},
         )
     data = generate_tabular_excel_report(title, headers, rows)
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename=HoneyChain_{report_type}.xlsx"},
+        headers={"Content-Disposition": f"attachment; filename=HiveTrace_{report_type}.xlsx"},
     )

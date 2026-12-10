@@ -1,18 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { LandingPage } from './pages/LandingPage';
 import { PublicVerifyPage } from './pages/PublicVerifyPage';
 import { AuthPage } from './pages/AuthPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { AdminDashboard } from './pages/AdminDashboard';
-import { BeekeeperDashboard } from './pages/BeekeeperDashboard';
-import { ProcessorDashboard } from './pages/ProcessorDashboard';
-import { DistributorDashboard } from './pages/DistributorDashboard';
-import { IoTDashboard } from './pages/IoTDashboard';
-import { CustomerPortal } from './pages/CustomerPortal';
-import { ReportsPage } from './pages/ReportsPage';
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const BeekeeperDashboard = lazy(() => import('./pages/BeekeeperDashboard').then((m) => ({ default: m.BeekeeperDashboard })));
+const ProcessorDashboard = lazy(() => import('./pages/ProcessorDashboard').then((m) => ({ default: m.ProcessorDashboard })));
+const DistributorDashboard = lazy(() => import('./pages/DistributorDashboard').then((m) => ({ default: m.DistributorDashboard })));
+const IoTDashboard = lazy(() => import('./pages/IoTDashboard').then((m) => ({ default: m.IoTDashboard })));
+const CustomerPortal = lazy(() => import('./pages/CustomerPortal').then((m) => ({ default: m.CustomerPortal })));
+const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 import { Lock, ShieldAlert, ArrowLeft, LogIn } from 'lucide-react';
 import { UserRole } from './types';
 
@@ -22,6 +22,9 @@ const PROTECTED_ROUTES: Record<string, UserRole[]> = {
   processor: ['processor', 'admin'],
   distributor: ['distributor', 'admin'],
   profile: ['admin', 'beekeeper', 'processor', 'distributor', 'customer', 'guest'],
+  customer: ['admin', 'beekeeper', 'processor', 'distributor', 'customer', 'guest'],
+  iot: ['admin', 'beekeeper', 'processor', 'distributor', 'customer', 'guest'],
+  reports: ['admin', 'beekeeper', 'processor', 'distributor', 'customer', 'guest'],
 };
 
 const ROUTE_TO_PATH: Record<string, string> = {
@@ -127,7 +130,7 @@ const AppContent: React.FC = () => {
 
     if (view === 'landing' && param) {
       if (param === 'scan-qr') {
-        setQrTriggerCount((c) => c + 1);
+        setQrTriggerCount((count) => count + 1);
       }
       setTimeout(() => {
         const targetId = param === 'scan-qr' ? 'verify-section' : param;
@@ -169,10 +172,10 @@ const AppContent: React.FC = () => {
                 <span>Sign In</span>
               </button>
               <button
-                onClick={() => handleNavigate('customer')}
+                onClick={() => handleNavigate('landing')}
                 className="hc-btn-secondary px-6 py-2.5"
               >
-                Browse Honey Catalog
+                Return Home
               </button>
             </div>
           </div>
@@ -231,10 +234,10 @@ const AppContent: React.FC = () => {
                 View My Profile
               </button>
               <button
-                onClick={() => handleNavigate('customer')}
+                onClick={() => handleNavigate('landing')}
                 className="hc-btn-secondary px-6 py-2.5"
               >
-                Browse Honey Catalog
+                Return Home
               </button>
             </div>
           </div>
@@ -250,28 +253,44 @@ const AppContent: React.FC = () => {
       {currentView !== 'auth' && <Navbar currentView={currentView} onNavigate={handleNavigate} />}
 
       <main className="flex-1">
-        {currentView === 'landing' && (
-          <LandingPage onNavigate={handleNavigate} scannerTrigger={qrTriggerCount} />
-        )}
-        {currentView === 'verify-public' && (
-          <PublicVerifyPage batchId={verifyBatchId} onNavigate={handleNavigate} />
-        )}
-        {currentView === 'auth' && <AuthPage onNavigate={handleNavigate} initialMode={authMode} />}
-        {currentView === 'profile' &&
-          renderProtectedView('profile', PROTECTED_ROUTES.profile, <ProfilePage onNavigate={handleNavigate} />)}
-        {currentView === 'admin' &&
-          renderProtectedView('admin', PROTECTED_ROUTES.admin, <AdminDashboard onNavigate={handleNavigate} />)}
-        {currentView === 'beekeeper' &&
-          renderProtectedView('beekeeper', PROTECTED_ROUTES.beekeeper, <BeekeeperDashboard onNavigate={handleNavigate} />)}
-        {currentView === 'processor' &&
-          renderProtectedView('processor', PROTECTED_ROUTES.processor, <ProcessorDashboard onNavigate={handleNavigate} />)}
-        {currentView === 'distributor' &&
-          renderProtectedView('distributor', PROTECTED_ROUTES.distributor, <DistributorDashboard onNavigate={handleNavigate} />)}
-        {currentView === 'iot' && <IoTDashboard onNavigate={handleNavigate} />}
-        {currentView === 'customer' && (
-          <CustomerPortal onNavigate={handleNavigate} initialVariety={catalogVariety} />
-        )}
-        {currentView === 'reports' && <ReportsPage onNavigate={handleNavigate} />}
+        <Suspense
+          fallback={
+            <div className="min-h-[55vh] flex items-center justify-center p-8">
+              <div className="hc-surface px-5 py-4 text-xs font-semibold text-[#5E6661] flex items-center gap-3">
+                <span className="w-4 h-4 rounded-full border-2 border-[#E5E3DC] border-t-[#C98A1A] animate-spin" />
+                Loading HiveTrace
+              </div>
+            </div>
+          }
+        >
+          {currentView === 'landing' && (
+            <LandingPage onNavigate={handleNavigate} scannerTrigger={qrTriggerCount} />
+          )}
+          {currentView === 'verify-public' && (
+            <PublicVerifyPage batchId={verifyBatchId} onNavigate={handleNavigate} />
+          )}
+          {currentView === 'auth' && <AuthPage onNavigate={handleNavigate} initialMode={authMode} />}
+          {currentView === 'profile' &&
+            renderProtectedView('profile', PROTECTED_ROUTES.profile, <ProfilePage onNavigate={handleNavigate} />)}
+          {currentView === 'admin' &&
+            renderProtectedView('admin', PROTECTED_ROUTES.admin, <AdminDashboard onNavigate={handleNavigate} />)}
+          {currentView === 'beekeeper' &&
+            renderProtectedView('beekeeper', PROTECTED_ROUTES.beekeeper, <BeekeeperDashboard onNavigate={handleNavigate} />)}
+          {currentView === 'processor' &&
+            renderProtectedView('processor', PROTECTED_ROUTES.processor, <ProcessorDashboard onNavigate={handleNavigate} />)}
+          {currentView === 'distributor' &&
+            renderProtectedView('distributor', PROTECTED_ROUTES.distributor, <DistributorDashboard onNavigate={handleNavigate} />)}
+          {currentView === 'iot' &&
+            renderProtectedView('iot', PROTECTED_ROUTES.iot, <IoTDashboard onNavigate={handleNavigate} />)}
+          {currentView === 'customer' &&
+            renderProtectedView(
+              'customer',
+              PROTECTED_ROUTES.customer,
+              <CustomerPortal onNavigate={handleNavigate} initialVariety={catalogVariety} />
+            )}
+          {currentView === 'reports' &&
+            renderProtectedView('reports', PROTECTED_ROUTES.reports, <ReportsPage onNavigate={handleNavigate} />)}
+        </Suspense>
       </main>
 
       {currentView !== 'auth' && <Footer onNavigate={handleNavigate} />}

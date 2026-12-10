@@ -18,7 +18,7 @@ export const DistributorDashboard: React.FC<DistributorDashboardProps> = ({ onNa
   const [deliveryModalOpen, setDeliveryModalOpen] = useState(false);
 
   const [receiveForm, setReceiveForm] = useState({
-    warehouse_name: 'Honey Chain Cold-Chain Hub',
+    warehouse_name: 'HiveTrace Cold-Chain Hub',
     warehouse_location: 'Bengaluru Logistics Park, Karnataka',
     notes: 'Temperature verified at 18.2°C on intake.',
   });

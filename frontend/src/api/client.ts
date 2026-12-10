@@ -1,4 +1,17 @@
-const API_BASE = '/api';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+const API_ORIGIN = new URL(API_BASE, window.location.origin).origin;
+
+export function getApiUrl(path: string): string {
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export function getBackendResourceUrl(path: string | null | undefined): string | undefined {
+  if (!path) return undefined;
+  if (/^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(path) || /^[a-z][a-z\d+.-]*:/i.test(path)) {
+    return path;
+  }
+  return new URL(path, `${API_ORIGIN}/`).toString();
+}
 
 export function getAuthToken(): string | null {
   return localStorage.getItem('honeychain_token') || sessionStorage.getItem('honeychain_token');
@@ -61,7 +74,7 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
     (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(getApiUrl(endpoint), {
     ...options,
     headers,
   });
@@ -196,7 +209,7 @@ export const batchApi = {
       { method: 'POST' }
     ),
   getQrCodeUrl: (batchId: string, baseUrl?: string) =>
-    `/api/batches/${batchId}/qrcode${baseUrl ? `?base_url=${encodeURIComponent(baseUrl)}` : ''}`,
+    getApiUrl(`/batches/${batchId}/qrcode${baseUrl ? `?base_url=${encodeURIComponent(baseUrl)}` : ''}`),
   updateStage: (batchId: string, data: any) => apiFetch<any>(`/batches/${batchId}/stage`, {
     method: 'POST',
     body: JSON.stringify(data),
@@ -205,14 +218,30 @@ export const batchApi = {
 
 export const beekeepingApi = {
   getApiaries: (beekeeperId?: number) => apiFetch<any[]>(`/beekeeping/apiaries${beekeeperId ? `?beekeeper_id=${beekeeperId}` : ''}`),
+  getApiaryDetails: (apiaryId: number) => apiFetch<any>(`/beekeeping/apiaries/${apiaryId}`),
   createApiary: (data: any) => apiFetch<any>('/beekeeping/apiaries', {
     method: 'POST',
     body: JSON.stringify(data),
   }),
+  updateApiary: (apiaryId: number, data: any) => apiFetch<any>(`/beekeeping/apiaries/${apiaryId}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+  deleteApiary: (apiaryId: number) => apiFetch<any>(`/beekeeping/apiaries/${apiaryId}`, {
+    method: 'DELETE',
+  }),
   getHives: (apiaryId?: number) => apiFetch<any[]>(`/beekeeping/hives${apiaryId ? `?apiary_id=${apiaryId}` : ''}`),
+  getHiveDetails: (hiveId: number) => apiFetch<any>(`/beekeeping/hives/${hiveId}`),
   createHive: (data: any) => apiFetch<any>('/beekeeping/hives', {
     method: 'POST',
     body: JSON.stringify(data),
+  }),
+  updateHive: (hiveId: number, data: any) => apiFetch<any>(`/beekeeping/hives/${hiveId}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+  deleteHive: (hiveId: number) => apiFetch<any>(`/beekeeping/hives/${hiveId}`, {
+    method: 'DELETE',
   }),
   getInspections: (hiveId: number) => apiFetch<any[]>(`/beekeeping/hives/${hiveId}/inspections`),
   recordInspection: (data: any) => apiFetch<any>('/beekeeping/inspections', {
@@ -220,6 +249,34 @@ export const beekeepingApi = {
     body: JSON.stringify(data),
   }),
   getSeasonalCalendar: () => apiFetch<any[]>('/beekeeping/seasonal-calendar'),
+  getTreatments: (beehiveId?: number) =>
+    apiFetch<any[]>(`/beekeeping/treatments${beehiveId ? `?beehive_id=${beehiveId}` : ''}`),
+  createTreatment: (data: any) =>
+    apiFetch<any>('/beekeeping/treatments', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  deleteTreatment: (id: number) =>
+    apiFetch<any>(`/beekeeping/treatments/${id}`, { method: 'DELETE' }),
+  getTasks: () => apiFetch<any[]>('/beekeeping/tasks'),
+  createTask: (data: any) =>
+    apiFetch<any>('/beekeeping/tasks', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  toggleTask: (id: number) =>
+    apiFetch<any>(`/beekeeping/tasks/${id}/toggle`, { method: 'POST' }),
+  deleteTask: (id: number) =>
+    apiFetch<any>(`/beekeeping/tasks/${id}`, { method: 'DELETE' }),
+  getFinances: () => apiFetch<{ entries: any[]; summary: { total_income: number; total_expense: number; net_balance: number } }>('/beekeeping/finances'),
+  createFinance: (data: any) =>
+    apiFetch<any>('/beekeeping/finances', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  deleteFinance: (id: number) =>
+    apiFetch<any>(`/beekeeping/finances/${id}`, { method: 'DELETE' }),
+  getAnalytics: () => apiFetch<any>('/beekeeping/analytics'),
 };
 
 export const processorApi = {
@@ -320,11 +377,11 @@ export const reportApi = {
     total_apiaries: number;
     total_production_kg: number;
   }>('/reports/public-stats'),
-  getPdfUrl: (batchId: string) => `/api/reports/batch/${batchId}/pdf`,
-  getExcelUrl: () => `/api/reports/production/excel`,
+  getPdfUrl: (batchId: string) => getApiUrl(`/reports/batch/${batchId}/pdf`),
+  getExcelUrl: () => getApiUrl('/reports/production/excel'),
   downloadComplianceReport: async (reportType: string, format: 'pdf' | 'excel') => {
     const token = getAuthToken();
-    const res = await fetch(`${API_BASE}/reports/export/${reportType}/${format}`, {
+    const res = await fetch(getApiUrl(`/reports/export/${reportType}/${format}`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {
@@ -342,7 +399,7 @@ export const reportApi = {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `HoneyChain_${reportType}.${ext}`;
+    a.download = `HiveTrace_${reportType}.${ext}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -364,7 +421,7 @@ export const reportApi = {
     if (params.verification_result) query.append('verification_result', params.verification_result);
     if (params.stage) query.append('stage', params.stage);
     const qs = query.toString() ? `?${query.toString()}` : '';
-    return `/api/reports/ledger/csv${qs}`;
+    return getApiUrl(`/reports/ledger/csv${qs}`);
   },
 };
 

@@ -4,7 +4,7 @@ import os
 import hashlib
 import secrets
 from app.database import SessionLocal, Base, engine
-from app.config import settings
+from app.config import IS_VERCEL, settings
 from app.auth import hash_password
 from app.blockchain import blockchain_service
 from app.models import (
@@ -14,6 +14,9 @@ from app.models import (
 )
 
 def generate_qr(batch_id: str) -> str:
+    if IS_VERCEL:
+        return f"/api/batches/{batch_id}/qrcode"
+
     qr = qrcode.QRCode(
         version=1,
         error_correction=qrcode.constants.ERROR_CORRECT_H,
@@ -40,7 +43,7 @@ def seed_database():
         db.close()
         return
 
-    print("🐝 Seeding Honey Chain database with realistic, high-fidelity apiculture & blockchain records...")
+    print("🐝 Seeding HiveTrace database with realistic, high-fidelity apiculture & blockchain records...")
 
     # 1. Users (admin credentials read from environment or generated on initial bootstrap)
     admin_email = os.getenv("HONEYCHAIN_ADMIN_EMAIL", "admin@honeychain.io")

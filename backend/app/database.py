@@ -74,6 +74,31 @@ def ensure_schema_columns():
         if "is_simulated" not in sensor_cols:
             conn.execute(text("ALTER TABLE sensor_readings ADD COLUMN is_simulated BOOLEAN DEFAULT 1"))
 
+        apiary_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(apiaries)")).fetchall()}
+        apiary_migrations = [
+            ("address", "ALTER TABLE apiaries ADD COLUMN address VARCHAR(300)"),
+            ("village_city", "ALTER TABLE apiaries ADD COLUMN village_city VARCHAR(150)"),
+            ("state", "ALTER TABLE apiaries ADD COLUMN state VARCHAR(150)"),
+            ("apiary_type", "ALTER TABLE apiaries ADD COLUMN apiary_type VARCHAR(80) DEFAULT 'Stationary'"),
+            ("updated_at", "ALTER TABLE apiaries ADD COLUMN updated_at DATETIME"),
+        ]
+        for col_name, ddl in apiary_migrations:
+            if col_name not in apiary_cols:
+                conn.execute(text(ddl))
+
+        hive_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(beehives)")).fetchall()}
+        hive_migrations = [
+            ("hive_name", "ALTER TABLE beehives ADD COLUMN hive_name VARCHAR(150)"),
+            ("installation_date", "ALTER TABLE beehives ADD COLUMN installation_date VARCHAR(50)"),
+            ("location", "ALTER TABLE beehives ADD COLUMN location VARCHAR(200)"),
+            ("notes", "ALTER TABLE beehives ADD COLUMN notes TEXT"),
+            ("image_url", "ALTER TABLE beehives ADD COLUMN image_url VARCHAR(500)"),
+            ("updated_at", "ALTER TABLE beehives ADD COLUMN updated_at DATETIME"),
+        ]
+        for col_name, ddl in hive_migrations:
+            if col_name not in hive_cols:
+                conn.execute(text(ddl))
+
 
 def get_db():
     db = SessionLocal()

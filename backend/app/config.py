@@ -1,5 +1,7 @@
 import os
 import re
+import tempfile
+from sqlalchemy.engine import make_url
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ROOT_ENV_PATH = os.path.join(ROOT_DIR, ".env")
@@ -26,21 +28,29 @@ def _load_root_dotenv():
 
 _load_root_dotenv()
 
+IS_VERCEL = os.getenv("VERCEL") == "1"
+
 
 def _normalize_database_url(raw_url: str) -> str:
-    """Normalizes PostgreSQL connection strings for SQLAlchemy psycopg2 while preserving SQLite URLs."""
+    """Normalizes database URLs and anchors relative SQLite paths to the repository root."""
     url = (raw_url or "").strip()
     if not url:
-        return "sqlite:///./honeychain.db"
+        url = "sqlite:///./honeychain.db"
     if url.startswith("postgres://"):
         return "postgresql+psycopg2://" + url[len("postgres://"):]
     if url.startswith("postgresql://") and "+psycopg2" not in url and "+asyncpg" not in url:
         return "postgresql+psycopg2://" + url[len("postgresql://"):]
+    if url.startswith("sqlite:"):
+        parsed_url = make_url(url)
+        database_path = parsed_url.database
+        if database_path and database_path != ":memory:" and not os.path.isabs(database_path):
+            absolute_path = os.path.abspath(os.path.join(ROOT_DIR, database_path))
+            return parsed_url.set(database=absolute_path).render_as_string(hide_password=False)
     return url
 
 
 class Settings:
-    PROJECT_NAME: str = "Honey Chain"
+    PROJECT_NAME: str = "HiveTrace"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api"
 
@@ -76,7 +86,11 @@ class Settings:
     PUBLIC_VERIFY_BASE_URL: str = os.getenv("PUBLIC_VERIFY_BASE_URL", "http://localhost:5173/verify")
 
     # Storage dir for generated QR codes & reports
-    STORAGE_DIR: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "storage")
+    STORAGE_DIR: str = (
+        os.path.join(tempfile.gettempdir(), "hivetrace-storage")
+        if IS_VERCEL
+        else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "storage")
+    )
 
     @staticmethod
     def validate_blockchain_env() -> dict:
@@ -121,6 +135,14 @@ class Settings:
 
 
 settings = Settings()
+if IS_VERCEL:
+    if settings.DATABASE_URL.startswith("sqlite:"):
+        raise RuntimeError("Set DATABASE_URL to a persistent PostgreSQL database for Vercel deployments.")
+    if not os.getenv("SECRET_KEY") or settings.SECRET_KEY == "honeychain-ultra-secure-jwt-secret-key-2026-production":
+        raise RuntimeError("Set a unique SECRET_KEY in the Vercel project environment.")
+    if not os.getenv("IOT_SECRET_API_KEY"):
+        raise RuntimeError("Set IOT_SECRET_API_KEY in the Vercel project environment.")
+
 os.makedirs(settings.STORAGE_DIR, exist_ok=True)
 os.makedirs(os.path.join(settings.STORAGE_DIR, "qrcodes"), exist_ok=True)
 os.makedirs(os.path.join(settings.STORAGE_DIR, "reports"), exist_ok=True)

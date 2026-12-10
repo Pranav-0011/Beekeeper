@@ -14,7 +14,7 @@ import {
   ArrowUpDown,
   Hexagon,
 } from 'lucide-react';
-import { batchApi, notifApi } from '../api/client';
+import { batchApi, getBackendResourceUrl, notifApi } from '../api/client';
 import { HoneyBatch } from '../types';
 
 interface CustomerPortalProps {
@@ -252,10 +252,10 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({ onNavigate, init
               <div>
                 <div className="relative aspect-4/3 bg-[#F3F1EC]">
                   <img
-                    src={
+                    src={getBackendResourceUrl(
                       b.product_image_url ||
                       'https://images.unsplash.com/photo-1587049352846-4a222e784d38?auto=format&fit=crop&w=800&q=80'
-                    }
+                    )}
                     alt={b.product_name}
                     className="w-full h-full object-cover"
                   />

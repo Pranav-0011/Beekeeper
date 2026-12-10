@@ -16,7 +16,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { Apiary, Beehive, User } from '../types';
-import { batchApi } from '../api/client';
+import { batchApi, getBackendResourceUrl } from '../api/client';
 
 export interface HoneyBatchFormValues {
   batch_id: string;
@@ -55,8 +55,9 @@ interface HoneyBatchFormProps {
 
 const IMAGE_ALLOWED_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
 const DOC_ALLOWED_EXTS = ['.pdf', '.jpg', '.jpeg', '.png'];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const MAX_DOC_BYTES = 10 * 1024 * 1024;
+const SERVERLESS_UPLOAD_LIMITS = import.meta.env.VITE_SERVERLESS_UPLOAD_LIMITS === 'true';
+const MAX_IMAGE_BYTES = (SERVERLESS_UPLOAD_LIMITS ? 3 : 5) * 1024 * 1024;
+const MAX_DOC_BYTES = (SERVERLESS_UPLOAD_LIMITS ? 3 : 10) * 1024 * 1024;
 
 export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
   mode,
@@ -394,7 +395,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
               <div>
                 <span className="text-sage-600 block mb-1">Product Image:</span>
                 {form.product_image_url ? (
-                  <img src={form.product_image_url} alt="Product preview" className="w-28 h-28 object-cover rounded-xl border border-sage-300" />
+                  <img src={getBackendResourceUrl(form.product_image_url)} alt="Product preview" className="w-28 h-28 object-cover rounded-xl border border-sage-300" />
                 ) : (
                   <span className="text-sage-500 italic">Default product visual will be used</span>
                 )}
@@ -404,7 +405,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
                 {form.harvest_images.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {form.harvest_images.map((url, idx) => (
-                      <img key={idx} src={url} alt={`Harvest ${idx + 1}`} className="w-16 h-16 object-cover rounded-lg border border-sage-300" />
+                      <img key={idx} src={getBackendResourceUrl(url)} alt={`Harvest ${idx + 1}`} className="w-16 h-16 object-cover rounded-lg border border-sage-300" />
                     ))}
                   </div>
                 ) : (
@@ -442,7 +443,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
         </div>
 
         <div className="p-4 rounded-2xl bg-honey-50 border border-honey-200 text-xs text-honey-900">
-          <strong>Important Notice:</strong> Saving this batch stores it in the Honey Chain database as an editable record. It will <b>not</b> be marked blockchain verified until registered on-chain in the next stage.
+          <strong>Important Notice:</strong> Saving this batch stores it in the HiveTrace database as an editable record. It will <b>not</b> be marked blockchain verified until registered on-chain in the next stage.
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
@@ -815,7 +816,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
           <div>
             <h3 className="font-serif text-lg font-bold text-forest-900">Images and Documents</h3>
             <p className="text-[11px] text-sage-600">
-              Accepted images: JPG, PNG, WEBP (max 5 MB). Lab certificate: PDF, JPG, PNG (max 10 MB).
+              Accepted images: JPG, PNG, WEBP (max {Math.round(MAX_IMAGE_BYTES / 1024 / 1024)} MB). Lab certificate: PDF, JPG, PNG (max {Math.round(MAX_DOC_BYTES / 1024 / 1024)} MB).
             </p>
           </div>
         </div>
@@ -832,7 +833,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
 
             {form.product_image_url ? (
               <div className="relative rounded-xl overflow-hidden border border-sage-300">
-                <img src={form.product_image_url} alt="Honey product" className="w-full h-32 object-cover" />
+                <img src={getBackendResourceUrl(form.product_image_url)} alt="Honey product" className="w-full h-32 object-cover" />
                 <button
                   type="button"
                   onClick={() => setForm({ ...form, product_image_url: '' })}
@@ -849,7 +850,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
                   <>
                     <Upload className="w-5 h-5 text-honey-600 mb-1" />
                     <span className="text-[11px] font-semibold text-forest-900">Upload Product Photo</span>
-                    <span className="text-[10px] text-sage-500">JPG, PNG, WEBP &bull; Max 5 MB</span>
+                    <span className="text-[10px] text-sage-500">JPG, PNG, WEBP &bull; Max {Math.round(MAX_IMAGE_BYTES / 1024 / 1024)} MB</span>
                   </>
                 )}
                 <input
@@ -893,7 +894,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
               <div className="flex flex-wrap gap-2">
                 {form.harvest_images.map((url, idx) => (
                   <div key={idx} className="relative w-14 h-14 rounded-lg overflow-hidden border border-sage-300">
-                    <img src={url} alt={`Harvest ${idx + 1}`} className="w-full h-full object-cover" />
+                    <img src={getBackendResourceUrl(url)} alt={`Harvest ${idx + 1}`} className="w-full h-full object-cover" />
                     <button
                       type="button"
                       onClick={() =>
@@ -924,7 +925,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
             {form.lab_certificate_url ? (
               <div className="p-3 rounded-xl bg-white border border-[#6EE7B7] flex items-center justify-between">
                 <a
-                  href={form.lab_certificate_url}
+                  href={getBackendResourceUrl(form.lab_certificate_url)}
                   target="_blank"
                   rel="noreferrer"
                   className="text-[11px] font-semibold text-[#18241E] hover:underline truncate pr-2"
@@ -947,7 +948,7 @@ export const HoneyBatchForm: React.FC<HoneyBatchFormProps> = ({
                   <>
                     <Upload className="w-5 h-5 text-honey-600 mb-1" />
                     <span className="text-[11px] font-semibold text-forest-900">Upload Lab Report</span>
-                    <span className="text-[10px] text-sage-500">PDF, JPG, PNG &bull; Max 10 MB</span>
+                    <span className="text-[10px] text-sage-500">PDF, JPG, PNG &bull; Max {Math.round(MAX_DOC_BYTES / 1024 / 1024)} MB</span>
                   </>
                 )}
                 <input

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @import "tailwindcss";
 
@@ -51,8 +51,8 @@
   --color-charcoal-900: #121B16;
   --color-charcoal-950: #0A100D;
 
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Manrope', 'DM Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', Menlo, monospace;
 
   --shadow-soft: 0 2px 14px -2px rgba(24, 36, 30, 0.05), 0 1px 4px -1px rgba(24, 36, 30, 0.03);
@@ -71,8 +71,8 @@
 
   body {
     margin: 0;
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background-color: #FAF9F6;
+    font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #F7F8F5;
     color: #18241E;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -92,9 +92,14 @@
   a:focus-visible,
   input:focus-visible,
   select:focus-visible,
-  textarea:focus-visible {
-    outline: 2px solid #D19428;
-    outline-offset: 2px;
+  textarea:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 3px solid rgba(209, 148, 40, 0.55);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: #F3E2BA;
+    color: #18241E;
   }
 
   input[type="file"] {
@@ -124,19 +129,250 @@
 
 @layer components {
   .hc-btn-primary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#18241E] text-white font-semibold px-4 py-2.5 text-xs shadow-xs hover:bg-[#23342B] hover:shadow-sm disabled:opacity-55 disabled:pointer-events-none;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#18241E] text-white font-semibold px-5 py-3 text-sm shadow-sm hover:-translate-y-0.5 hover:bg-[#23342B] hover:shadow-md disabled:opacity-55 disabled:pointer-events-none disabled:transform-none;
   }
 
   .hc-btn-gold {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#D19428] text-white font-semibold px-4 py-2.5 text-xs shadow-xs hover:bg-[#B67B17] hover:shadow-sm disabled:opacity-55 disabled:pointer-events-none;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#C98A1A] text-white font-semibold px-5 py-3 text-sm shadow-sm hover:-translate-y-0.5 hover:bg-[#A96E11] hover:shadow-md disabled:opacity-55 disabled:pointer-events-none disabled:transform-none;
   }
 
   .hc-btn-secondary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-white border border-[#D5D2C8] text-[#18241E] font-semibold px-4 py-2.5 text-xs shadow-2xs hover:bg-[#FDF9F0] hover:border-[#D19428] disabled:opacity-55 disabled:pointer-events-none;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white border border-[#D5D2C8] text-[#18241E] font-semibold px-5 py-3 text-sm shadow-xs hover:-translate-y-0.5 hover:bg-[#FDF9F0] hover:border-[#C98A1A] disabled:opacity-55 disabled:pointer-events-none disabled:transform-none;
   }
 
   .hc-btn-danger {
     @apply inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] font-semibold px-3.5 py-2 text-xs hover:bg-[#FEE2E2];
+  }
+
+  .hc-surface {
+    @apply bg-white border border-[#E5E3DC] rounded-2xl shadow-[0_8px_30px_-18px_rgba(24,36,30,0.22)];
+  }
+
+  .hc-eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full border border-[#F3E2BA] bg-[#FDF9F0] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#936110];
+  }
+}
+
+.hc-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2rem;
+  align-items: center;
+}
+
+.hc-hero-media {
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .hc-hero-grid {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 2rem;
+  }
+}
+
+.ht-header {
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 4px 20px -18px rgba(23, 62, 49, 0.55);
+}
+
+.ht-header-row {
+  animation: ht-header-enter 420ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.ht-brand-mark {
+  box-shadow: 0 3px 8px rgba(23, 62, 49, 0.16);
+  transition: transform 240ms ease, box-shadow 240ms ease;
+}
+
+.group:hover .ht-brand-mark {
+  transform: rotate(-7deg) translateY(-1px);
+  box-shadow: 0 6px 12px rgba(23, 62, 49, 0.2);
+}
+
+.ht-nav {
+  padding: 5px;
+  border: 1px solid #E8ECE8;
+  border-radius: 999px;
+  background: #F7F9F7;
+}
+
+.ht-nav-link {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: #64716A;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 180ms ease, transform 180ms ease;
+}
+
+.ht-nav-link::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(23, 62, 49, 0.08);
+  content: "";
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.ht-nav-link::after {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: #D99213;
+  content: "";
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.4);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.ht-nav-link:hover,
+.ht-nav-link.is-active {
+  color: #173E31;
+}
+
+.ht-nav-link:hover {
+  transform: translateY(-1px);
+}
+
+.ht-nav-link:hover::before,
+.ht-nav-link.is-active::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ht-nav-link.is-active::after {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+
+.ht-signin {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 17px 0 20px;
+  border: 1px solid #173E31;
+  border-radius: 999px;
+  background: #173E31;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 3px 8px rgba(23, 62, 49, 0.12);
+  transition: background 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.ht-signin svg {
+  color: #F4BE45;
+  transition: transform 180ms ease;
+}
+
+.ht-signin:hover {
+  transform: translateY(-1px);
+  background: #20523F;
+  box-shadow: 0 6px 14px rgba(23, 62, 49, 0.2);
+}
+
+.ht-signin:hover svg {
+  transform: translateX(3px);
+}
+
+.ht-account-button {
+  width: 42px;
+  height: 42px;
+  border-color: transparent;
+  background: transparent;
+  color: #173E31;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.ht-account-button:hover,
+.ht-account-button.is-active {
+  border-color: #C9D9CF;
+  background: #F7FAF7;
+  box-shadow: 0 2px 8px rgba(23, 62, 49, 0.06);
+}
+
+.ht-account-button:hover {
+  transform: translateY(-1px);
+}
+
+.ht-account-avatar {
+  border: 1px solid #DDE9E0;
+  background: #EAF4EF;
+  color: #276046;
+}
+
+.ht-profile-popover {
+  transform-origin: top right;
+  animation: ht-profile-popover-in 160ms ease-out both;
+}
+
+.ht-profile-action {
+  transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.ht-profile-action:hover {
+  transform: translateY(-1px);
+}
+
+@keyframes ht-header-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ht-header-row {
+    animation: none;
+  }
+
+  .ht-nav-link,
+  .ht-nav-link::before,
+  .ht-nav-link::after,
+  .ht-signin,
+  .ht-signin svg,
+  .ht-brand-mark,
+  .ht-account-button,
+  .ht-profile-action {
+    transition: none;
+  }
+
+  .ht-profile-popover {
+    animation: none;
+  }
+}
+
+@keyframes ht-profile-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
